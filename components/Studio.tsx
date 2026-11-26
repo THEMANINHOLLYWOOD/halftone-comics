@@ -15,9 +15,11 @@ import {
 } from "@/lib/client";
 import { getEra } from "@/lib/eras";
 import { isMade, isOpened, markOpened } from "@/lib/local";
-import { heroBy, randomHero, type HeroId } from "@/lib/live/heroes";
+import { fightOutcome, heroBy, randomHero, tugRoll, type HeroId } from "@/lib/live/heroes";
 import { isSuitUpTap } from "@/lib/live/suit";
-import { joinPlace } from "@/lib/live/presence";
+import { joinPlace, usePresence } from "@/lib/live/presence";
+import { Trailing } from "@/lib/live/throttle";
+import { newer, sameView, type View } from "@/lib/live/view";
 import { useSession } from "@/lib/session";
 import { comicPath, parseComicPath, shareComic } from "@/lib/share";
 import { dropComic, refreshLibrary, upsertComic, useLibrary } from "@/lib/store";
@@ -117,6 +119,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   // Every tab is someone in the room: a session for this tab, and a hero dealt on arrival.
   const session = useSyncExternalStore(noSubscribe, tabSession, () => "");
   const hero = useSyncExternalStore(noSubscribe, arrivalHero, () => "volt" as HeroId);
+  const { room, peers } = usePresence();
   /** You arrive as a dormant hero; your first press anywhere suits you up. After that, taps on the comic are powers. */
   const [suited, setSuited] = useState(false);
   const suitedAt = useRef<number | null>(null);
@@ -271,53 +274,54 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     if (push && window.location.pathname !== "/") window.history.pushState(null, "", "/");
   };
 
-  // The live room: the shelf, or the comic being read.
-  const place = reading ? (`comic:${reading.id}` as const) : ("shelf" as const);
+  // The live room: one stage that everyone shares, shelf and open comics alike.
+  const place = "shelf" as const;
   useEffect(() => {
     if (!session) return;
     const coarse = window.matchMedia("(pointer: coarse)").matches;
-    joinPlace(place, { session, hero, input: coarse ? "touch" : "mouse" });
-  }, [place, session, hero]);
+    joinPlace(place, { session, hero, input: coarse ? "touch" : "mouse", suited });
+  }, [place, session, hero, suited]);
 
-  /** A tap on the comic: the press that suited you up is only that; after it, your hero's power acts on the comic. */
-  const heroTap = (dir: 1 | -1): boolean => {
+  /**
+   * A tap on the comic. The press that suited you up is only that. After it,
+   * your hero's power goes off (for show) and the tap does the obvious thing:
+   * on the shelf it opens the comic right there, for everyone (tearing its bag
+   * first if it is still sealed); reading, it turns the page that way.
+   */
+  const heroTap = (): boolean => {
     if (isSuitUpTap(suitedAt.current, performance.now())) return true;
     window.dispatchEvent(new Event("hero-power"));
-    const power = heroBy(hero).power;
-    // Any power opens a sealed comic; titan hands just look best doing it.
-    if (!reading && comic && stage.current?.isSealed(comic.id)) {
-      stage.current.breakSeal(comic.id);
+    // Reading: let the stage turn the page.
+    if (reading) return false;
+    if (comic && stage.current?.isSealed(comic.id)) {
+      // Titan hands rip it open in a blink.
+      stage.current.breakSeal(comic.id, heroBy(hero).power === "rip");
       return true;
     }
-    switch (power) {
-      case "scan":
-        if (pageImage) setViewing(true);
-        else flip();
-        break;
-      case "portal":
-        if (reading) close();
-        else setIndexOpen(true);
-        break;
-      case "blast":
-      case "dash":
-      case "blink":
-        step(dir);
-        break;
-      default:
-        // strike, grab, rip: turn the page over (or flip the comic on the shelf)
-        if (reading) step(dir);
-        else flip();
-    }
+    if (comic && readable && comic.status !== "failed") open(comic);
+    else flip();
     return true;
   };
 
+  /** Two of us pulled the same page at once: the scrap decides who gets it, the same on both screens. */
+  const tug = (other: string, leaf: number) => {
+    const theirs = peers.find((p) => p.session === other)?.hero;
+    if (!theirs) return;
+    const [a, b] = session < other ? [session, other] : [other, session];
+    const side = fightOutcome(a === session ? hero : theirs, b === session ? hero : theirs, tugRoll(a, b, leaf));
+    const winner = side === "a" ? a : b;
+    if (winner === session) stage.current?.ignorePull(other);
+    else stage.current?.cancelTurn();
+    window.dispatchEvent(new CustomEvent("hero-scrap", { detail: { a, b, winner } }));
+  };
+
   // The latest of everything the window listeners below need.
-  const keys = useRef({ step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing, heroTap });
+  const keys = useRef({ step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing, heroTap, tug });
   useEffect(() => {
-    keys.current = { step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing, heroTap };
+    keys.current = { step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing, heroTap, tug };
   });
   useEffect(() => {
-    stage.current?.setTapHandler((tap) => keys.current.heroTap(tap.dir));
+    stage.current?.setTapHandler(() => keys.current.heroTap());
     return () => stage.current?.setTapHandler(null);
   });
 
@@ -347,6 +351,125 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+
+  // ---- One view for everyone ------------------------------------------------
+  // Which comic is in front and which way up, which comic is open and at which
+  // page: everyone here sees the same. Changes made here go out; the latest
+  // change from anyone (numbered, so every screen settles alike) is shown.
+  const frontId = reading ? reading.id : (visible[shelfIndex]?.id ?? null);
+  const shared = useRef<{ last: View | null; v: number; s: string }>({ last: null, v: 0, s: "" });
+  useEffect(() => {
+    if (!comics) return;
+    const view: View = { comic: frontId, face: shelfFace, reading: readingId, leaf, leafFace };
+    const cur = shared.current;
+    // Where this screen starts is not news; anyone already here will say what they are looking at.
+    if (!cur.last) {
+      cur.last = view;
+      return;
+    }
+    if (sameView(cur.last, view)) return;
+    cur.v += 1;
+    cur.s = session;
+    cur.last = view;
+    if (peers.length) room?.relay("view", { s: session, v: cur.v, view });
+  }, [comics, frontId, shelfFace, readingId, leaf, leafFace, session, room, peers.length]);
+
+  const applyView = useCallback((next: View) => {
+    const before = shared.current.last;
+    shared.current.last = next;
+    // A different page ends an edit: it belonged to the page it started on.
+    if (!before || before.reading !== next.reading || before.leaf !== next.leaf || before.comic !== next.comic) {
+      setEditing(false);
+      setEditTarget(null);
+      setRemoving(false);
+    }
+    if (next.reading) {
+      setIndexOpen(false);
+      // Opened in front of you: it is out of its bag here too.
+      markOpened(next.reading);
+      setSealVersion((v) => v + 1);
+    }
+    setSelectedId(next.comic);
+    setShelfFace(next.face);
+    setReadingId(next.reading);
+    setLeaf(next.leaf);
+    setLeafFace(next.leafFace);
+  }, []);
+
+  // What everyone else does arrives here: their view, their live page pulls and bag tears.
+  useEffect(() => {
+    if (!room) return;
+    const offView = room.onRelay("view", (msg) => {
+      const cur = shared.current;
+      if (!newer({ v: msg.v, s: msg.s }, { v: cur.v, s: cur.s })) return;
+      cur.v = msg.v;
+      cur.s = msg.s;
+      applyView(msg.view);
+    });
+    // Someone new: tell them what everyone is looking at.
+    const offHello = room.onRelay("hello", () => {
+      const cur = shared.current;
+      if (cur.v > 0 && cur.last) room.relay("view", { s: cur.s, v: cur.v, view: cur.last });
+    });
+    const offPull = room.onRelay("pull", (m) => stage.current?.pullLeaf(m.s, m.leaf, m.dir, m.tip));
+    const offTear = room.onRelay("tear", (m) => stage.current?.tearTo(m.key, m.p));
+    return () => {
+      offView();
+      offHello();
+      offPull();
+      offTear();
+    };
+  }, [room, applyView]);
+
+  // And what is done here, as it happens: a page being pulled, a bag being torn.
+  const outbox = useMemo(() => {
+    if (!room) return null;
+    return {
+      pulls: new Trailing<{ leaf: number; dir: 1 | -1; tip: number | null }>((d) => room.relay("pull", { s: session, ...d })),
+      tears: new Trailing<{ key: string; p: number }>((d) => room.relay("tear", { s: session, ...d })),
+    };
+  }, [room, session]);
+  useEffect(() => {
+    if (!outbox) return;
+    stage.current?.setShareHandlers({
+      // Let go and ripped-through go out at once; the moves in between, a dozen times a second.
+      pull: (leaf, dir, tip) => outbox.pulls.push({ leaf, dir, tip }, tip === null ? 0 : 70),
+      tear: (key, p) => outbox.tears.push({ key, p }, p >= 1 ? 0 : 80),
+      tug: (other, leaf) => keys.current.tug(other, leaf),
+    });
+  });
+
+  // Arriving by a link to a comic while others are here looking at something
+  // else: once caught up with the room, take everyone to the comic you came for.
+  useEffect(() => {
+    if (!arrived || !initialId) return;
+    const timer = window.setTimeout(() => {
+      const pulledAway = shared.current.s !== "" && shared.current.s !== session;
+      const target = keys.current.comics?.find((c) => c.id === initialId);
+      if (!pulledAway || !target?.pages.some((p) => p.kind === "page")) return;
+      if (keys.current.reading?.id !== initialId) keys.current.open(target, false);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [arrived, initialId, session]);
+
+  // Whoever opened it, the address names the comic open on this screen.
+  useEffect(() => {
+    if (!comics || openAfterSeal) return;
+    const want = readingId ? comicPath(readingId) : "/";
+    if (window.location.pathname !== want) window.history.replaceState(null, "", want);
+  }, [comics, readingId, openAfterSeal]);
+
+  // The comic in front is the one most likely opened next: fetch its first pages now, so they are there when it opens.
+  useEffect(() => {
+    if (!comic || reading) return;
+    for (const p of comic.pages.filter((pg) => pg.kind === "page").slice(0, 4)) {
+      const url = p.status === "ready" ? pageUrl(p, sheetWidth) : undefined;
+      if (!url) continue;
+      const img = new Image();
+      img.decoding = "async";
+      img.src = url;
+    }
+  }, [comic, reading, sheetWidth]);
 
   /** Remove a comic, asking for the passcode first if needed. Making and redrawing are open to anyone. */
   const guarded = (run: () => Promise<void>) => {
@@ -520,14 +643,13 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         insets={{ top: headerHeight, bottom: comic && !indexOpen ? footerHeight + 8 : 24 }}
         onIndex={onIndex}
         onFace={onFace}
-        onSealBroken={(key) => {
+        onSealBroken={(key, local) => {
           markOpened(key);
           setSealVersion((v) => v + 1);
-          if (openAfterSeal === key) {
-            setOpenAfterSeal(null);
-            const target = comics?.find((c) => c.id === key);
-            if (target?.pages.some((p) => p.kind === "page")) window.setTimeout(() => keys.current.open(target), 250);
-          }
+          const target = comics?.find((c) => c.id === key);
+          // Torn open here: it opens right away, on everyone's screen.
+          if ((local || openAfterSeal === key) && target?.pages.some((p) => p.kind === "page")) window.setTimeout(() => keys.current.open(target), 250);
+          if (openAfterSeal === key) setOpenAfterSeal(null);
         }}
       />
 
@@ -605,14 +727,12 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           comic={comic}
           page={page}
           reading={!!reading}
-          readable={readable}
           notice={notice}
           canPrev={canStep(-1)}
           canNext={canStep(1)}
           onPrev={() => step(-1)}
           onNext={() => step(1)}
           onFlip={flip}
-          onRead={() => open(comic)}
           onView={pageImage ? () => setViewing(true) : undefined}
           saveHref={saveHref}
           onShare={share}

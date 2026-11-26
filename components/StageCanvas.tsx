@@ -32,7 +32,7 @@ interface Props {
   insets: { top: number; bottom: number };
   onIndex(index: number, face: 0 | 1): void;
   onFace(index: number, face: 0 | 1): void;
-  onSealBroken?(key: string): void;
+  onSealBroken?(key: string, local: boolean): void;
 }
 
 export function StageCanvas({ sheets, turned, index, face, label, editing = false, onReady, insets, onIndex, onFace, onSealBroken }: Props) {
@@ -63,7 +63,7 @@ export function StageCanvas({ sheets, turned, index, face, label, editing = fals
         {
           onIndex: (i, f) => handlers.current.onIndex(i, f),
           onFace: (i, f) => handlers.current.onFace(i, f),
-          onSealBroken: (key) => handlers.current.onSealBroken?.(key),
+          onSealBroken: (key, local) => handlers.current.onSealBroken?.(key, local),
         },
         fonts,
       );

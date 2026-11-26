@@ -5,7 +5,7 @@ import { pageLabel } from "@/lib/client";
 import { getEra } from "@/lib/eras";
 import type { Comic, ComicPage } from "@/lib/types";
 import { BuildLine } from "./live/BuildLine";
-import { IconClose, IconEdit, IconFlip, IconMore, IconNext, IconPrev, IconRead, IconSave, IconSend, IconShare, IconUndo, IconView } from "./icons";
+import { IconClose, IconEdit, IconFlip, IconMore, IconNext, IconPrev, IconSave, IconSend, IconShare, IconUndo, IconView } from "./icons";
 
 export interface MoreAction {
   label: string;
@@ -18,14 +18,12 @@ interface Props {
   comic: Comic;
   page: ComicPage | undefined;
   reading: boolean;
-  readable: boolean;
   notice: string | null;
   canPrev: boolean;
   canNext: boolean;
   onPrev(): void;
   onNext(): void;
   onFlip(): void;
-  onRead(): void;
   onView?: () => void;
   saveHref?: string;
   onShare(): void;
@@ -63,7 +61,7 @@ const icon =
   "grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-ink/5 disabled:pointer-events-none disabled:opacity-25";
 
 export function SheetControls({ ref, ...props }: Props) {
-  const { comic, page, reading, readable, notice, more } = props;
+  const { comic, page, reading, notice, more } = props;
   const [moreOpen, setMoreOpen] = useState(false);
   const era = getEra(comic.era);
   const busy = comic.status === "generating";
@@ -191,11 +189,6 @@ export function SheetControls({ ref, ...props }: Props) {
           <button type="button" onClick={props.onPrev} disabled={!props.canPrev} aria-label="Previous" title="Previous" className={icon}>
             <IconPrev />
           </button>
-          {!reading && readable && comic.status !== "failed" && (
-            <button type="button" onClick={props.onRead} aria-label="Read" title="Read" className={icon}>
-              <IconRead />
-            </button>
-          )}
           {!reading && (
             <button type="button" onClick={props.onFlip} aria-label="Flip" title="Flip" className={icon}>
               <IconFlip />

@@ -26,6 +26,16 @@ export interface StageCallbacks {
   onIndex(index: number, face: 0 | 1): void;
   /** The current sheet came to rest showing its front (0) or back (1). */
   onFace(index: number, face: 0 | 1): void;
-  /** A sealed comic's bag was opened and the comic slid out. */
-  onSealBroken?(key: string): void;
+  /** A sealed comic's bag was torn open and fell away; `local` when it was torn on this screen. */
+  onSealBroken?(key: string, local: boolean): void;
+}
+
+/** What someone does to the stage on this screen that everyone else should see as it happens. */
+export interface ShareHandlers {
+  /** The bag on comic `key` is being torn here, this far (1: ripped through). */
+  tear(key: string, target: number): void;
+  /** A page is being pulled over here (the angle of its edge), or let go (null). */
+  pull(leaf: number, dir: 1 | -1, tip: number | null): void;
+  /** Someone else is pulling at the page this screen is pulling: a tug. */
+  tug(other: string, leaf: number): void;
 }

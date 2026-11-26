@@ -125,114 +125,6 @@ button:disabled {
   animation: mark-pop 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
-/* ---- Heroes ------------------------------------------------------------ */
-.hero {
-  overflow: visible;
-}
-.hero .hero-body,
-.hero .hero-arm,
-.hero .hero-legs,
-.hero .hero-cape {
-  transform-box: view-box;
-  transition: transform 180ms cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-.hero .hero-body {
-  transform-origin: 24px 46px;
-}
-.hero .hero-arm {
-  transform-origin: 32px 26px;
-}
-.hero-idle .hero-body {
-  animation: hero-bob 2.4s ease-in-out infinite;
-}
-.hero-move .hero-body {
-  transform: rotate(9deg);
-}
-.hero-move .hero-legs {
-  animation: hero-run 0.32s steps(2) infinite;
-}
-.hero-move .hero-cape,
-.hero-drag .hero-cape {
-  animation: hero-cape 0.4s ease-in-out infinite alternate;
-}
-.hero-hover .hero-arm {
-  animation: hero-wave 0.7s ease-in-out infinite alternate;
-}
-.hero-drag .hero-body {
-  transform: translateY(1.5px) scaleY(0.94) rotate(-6deg);
-}
-.hero-click .hero-arm {
-  transform: rotate(-75deg);
-}
-.hero-work .hero-arm {
-  animation: hero-scribble 0.34s ease-in-out infinite alternate;
-}
-.hero-work .hero-body {
-  animation: hero-bob 1.2s ease-in-out infinite;
-}
-.hero-ko .hero-body {
-  transform: rotate(-78deg) translate(-4px, 4px);
-}
-.hero-win .hero-arm {
-  transform: rotate(-125deg);
-}
-.hero-win .hero-body {
-  animation: hero-bob 0.5s ease-in-out infinite;
-}
-.hero-burst {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hero-pop 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
-}
-.hero-dizzy {
-  transform-box: view-box;
-  transform-origin: 24px 6px;
-  animation: hero-spin 0.9s linear infinite;
-}
-@keyframes hero-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-1.6px);
-  }
-}
-@keyframes hero-run {
-  to {
-    transform: scaleX(-1) translateX(-48px);
-  }
-}
-@keyframes hero-cape {
-  to {
-    transform: skewX(-8deg);
-  }
-}
-@keyframes hero-wave {
-  to {
-    transform: rotate(-40deg);
-  }
-}
-@keyframes hero-scribble {
-  from {
-    transform: rotate(-30deg);
-  }
-  to {
-    transform: rotate(10deg);
-  }
-}
-@keyframes hero-pop {
-  from {
-    transform: scale(0.2) rotate(-30deg);
-    opacity: 0;
-  }
-}
-@keyframes hero-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* A lettered sound effect, popped out of a hero. */
 .hero-sfx {
   font-family: var(--font-anton), Impact, sans-serif;
@@ -322,13 +214,17 @@ button:disabled {
 }
 
 /* ---- Super cursors ----------------------------------------------------- */
-/* An arrow pointer in armour. The tip is the hotspot; transforms pivot on it. */
+/* An arrow pointer in armour. The tip is the hotspot; transforms pivot on it.
+   Its wrapper sets --bank (lean), --boost (0..1 thrust), --tx/--ty (the way
+   back along its path) and --rival (0..1 squared up with another hero). */
 .super {
   position: relative;
   display: inline-block;
+  rotate: var(--bank, 0deg);
 }
 .super-fx,
-.super-body {
+.super-body,
+.super-hud {
   position: absolute;
   inset: 0;
 }
@@ -352,31 +248,271 @@ button:disabled {
 }
 .super-brick .super-outline { stroke-width: 2.1; }
 .super-armor { transition: opacity 200ms ease; }
-.super-fx { transition: opacity 260ms ease 120ms; }
+.super-fx { transition: opacity 260ms ease 120ms, scale 200ms ease; }
 
 /* Dormant: a plain white arrow, like anyone's cursor. */
 .super-dormant .super-arrow { fill: #fff; }
 .super-dormant .super-armor,
 .super-dormant .super-fx { opacity: 0; transition: none; }
 
-/* Suiting up: the plating slams on from the tip, with a flash. */
-.super-suit .super-body { animation: super-suit 640ms cubic-bezier(0.2, 1.4, 0.3, 1) both; }
-.super-suit .super-armor { animation: super-plate 520ms cubic-bezier(0.2, 1.4, 0.3, 1) both; transform-box: view-box; transform-origin: 4px 3px; }
-@keyframes super-suit {
-  0% { transform: scale(1); filter: brightness(1) drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28)); }
-  25% { transform: scale(0.82) rotate(-14deg); filter: brightness(2.4) drop-shadow(0 0 6px var(--suit)); }
-  65% { transform: scale(1.22) rotate(6deg); }
-  100% { transform: scale(1); }
+/* ---- Suiting up: 2.4s, piece by piece ---------------------------------- */
+/* 0–380ms   the white arrow charges: it shudders and energy is drawn in.
+   300ms     it dissolves into a hologram of itself.
+   380–1520  five plates fly in one after another, each welded on as it lands;
+             the faceplate at the tip closes last.
+   1450–1800 the outline is drawn round it and a band of light seals it.
+   1700–1900 the trim boots up, flickering; the power ignites.
+   1880      the ring completes and bursts; the hero's name is lettered.
+   1880–2400 it settles, glowing. */
+.super-suit .super-body {
+  animation:
+    super-charge 60ms steps(2) 6 alternate,
+    super-settle 560ms cubic-bezier(0.2, 1.6, 0.4, 1) 1860ms both;
 }
-@keyframes super-plate {
-  from { opacity: 0; transform: scale(1.7); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes super-charge {
+  from { translate: -0.6px 0.4px; }
+  to { translate: 0.6px -0.4px; }
+}
+@keyframes super-settle {
+  0% { transform: none; filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28)); }
+  30% { transform: scale(1.28) rotate(-7deg); filter: brightness(1.5) drop-shadow(0 0 7px var(--suit)); }
+  65% { transform: scale(0.94) rotate(2deg); }
+  100% { transform: none; filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28)); }
+}
+.super-suit .super-arrow { animation: super-dissolve 2400ms linear both; }
+@keyframes super-dissolve {
+  0%, 12% { fill: #fff; opacity: 1; }
+  17% { fill: #fff; opacity: 0; }
+  80% { fill: var(--suit); opacity: 0; }
+  88%, 100% { fill: var(--suit); opacity: 1; }
+}
+.super-blueprint {
+  fill: color-mix(in srgb, var(--glow) 10%, transparent);
+  stroke: var(--glow);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 1.6;
+  animation: super-blueprint 2400ms linear both, super-march 500ms linear infinite;
+}
+@keyframes super-blueprint {
+  0%, 11% { opacity: 0; }
+  18%, 70% { opacity: 1; }
+  78%, 100% { opacity: 0; }
+}
+@keyframes super-march { to { stroke-dashoffset: -7.2; } }
+.super-plate {
+  fill: var(--suit);
+  stroke: rgb(20 20 20 / 0.55);
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    super-plate-in 400ms cubic-bezier(0.2, 1.35, 0.35, 1) both,
+    super-plate-out 320ms ease forwards;
+}
+@keyframes super-plate-in {
+  from { opacity: 0; transform: translate(calc(var(--fx) * 1px), calc(var(--fy) * 1px)) rotate(calc(var(--fr) * 1deg)) scale(1.35); }
+  35% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes super-plate-out { to { opacity: 0; } }
+.super-weld {
+  fill: #fff;
+  stroke: var(--glow);
+  stroke-width: 0.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: super-weld 380ms ease-out both;
+}
+@keyframes super-weld {
+  0% { opacity: 0; transform: scale(0.2); }
+  25% { opacity: 1; transform: scale(1.7); }
+  100% { opacity: 0; transform: scale(0.5) rotate(60deg); }
+}
+.super-suit .super-outline {
+  stroke-dasharray: 100;
+  animation: super-draw 2400ms linear both;
+}
+@keyframes super-draw {
+  0%, 12% { stroke-dashoffset: 0; opacity: 1; }
+  17% { stroke-dashoffset: 100; opacity: 0; }
+  60% { stroke-dashoffset: 100; opacity: 1; }
+  75%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+.super-sweep {
+  fill: #fff;
+  opacity: 0;
+  animation: super-sweep 420ms ease-in-out 1560ms both;
+}
+@keyframes super-sweep {
+  0% { transform: translateX(0); opacity: 0; }
+  20%, 75% { opacity: 0.7; }
+  100% { transform: translateX(34px); opacity: 0; }
+}
+.super-suit .super-armor { animation: super-boot 2400ms linear both; }
+@keyframes super-boot {
+  0%, 70% { opacity: 0; }
+  73% { opacity: 1; }
+  75% { opacity: 0.2; }
+  77% { opacity: 1; }
+  78.5% { opacity: 0.5; }
+  80%, 100% { opacity: 1; }
+}
+.super-suit .super-fx { animation: super-ignite 2400ms linear both; }
+@keyframes super-ignite {
+  0%, 75% { opacity: 0; transform: scale(0.2); }
+  81% { opacity: 1; transform: scale(1.35); }
+  88% { transform: scale(0.92); }
+  100% { opacity: 1; transform: none; }
+}
+/* The ring: progress round the arrow, ticks turning, motes drawn in, a burst when done. */
+.super-hud {
+  pointer-events: none;
+  animation: super-hud 2400ms linear both;
+}
+@keyframes super-hud {
+  0% { opacity: 0; }
+  4%, 80% { opacity: 1; }
+  90%, 100% { opacity: 0; }
+}
+.super-hud-track { fill: none; stroke: rgb(20 20 20 / 0.12); stroke-width: 0.8; }
+.super-hud-ring {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  animation: super-progress 1880ms cubic-bezier(0.45, 0.05, 0.3, 1) both;
+}
+@keyframes super-progress {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+.super-hud-ticks {
+  stroke: var(--glow);
+  stroke-width: 0.9;
+  opacity: 0.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: super-spin 2.4s linear infinite;
+}
+.super-mote {
+  fill: var(--glow);
+  opacity: 0;
+  animation: super-mote 420ms cubic-bezier(0.55, 0, 0.9, 0.45) both;
+}
+@keyframes super-mote {
+  from { opacity: 0; transform: translate(calc(var(--px) * 1px), calc(var(--py) * 1px)); }
+  30% { opacity: 1; }
+  to { opacity: 0; transform: none; }
+}
+.super-hud-wave {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 1.4;
+  opacity: 0;
+  animation: super-wave 560ms ease-out 1880ms both;
+}
+@keyframes super-wave {
+  0% { opacity: 0; transform: scale(0.4); }
+  8% { opacity: 1; }
+  100% { opacity: 0; transform: scale(5.5); stroke-width: 0.3; }
+}
+.super-hud-done {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 2.2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: super-done 480ms ease-out 1880ms both;
+}
+@keyframes super-done {
+  0% { opacity: 0; transform: scale(1); }
+  8% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+/* What the suit is doing, and how far along: CHARGING, PLATING, SEALING, POWER ON. */
+@property --suit-pct {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+.super-hud-label {
+  position: absolute;
+  display: flex;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 2px 6px 2px 5px;
+  border-left: 3px solid var(--glow);
+  border-radius: 2px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font: 600 8.5px/1.4 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  rotate: calc(var(--bank, 0deg) * -1);
+  animation: super-label 2400ms linear both;
+}
+@keyframes super-label {
+  0% { opacity: 0; translate: -4px 0; }
+  5% { opacity: 1; translate: 0 0; }
+  77% { opacity: 1; }
+  81%, 100% { opacity: 0; }
+}
+.super-hud-phase::before {
+  content: "CHARGING";
+  animation: super-phase 2400ms steps(1, end) both;
+}
+@keyframes super-phase {
+  0% { content: "CHARGING"; }
+  16% { content: "PLATING"; }
+  60% { content: "SEALING"; }
+  71% { content: "POWER ON"; }
+  100% { content: "POWER ON"; }
+}
+.super-hud-count {
+  color: var(--glow);
+  counter-reset: suit-pct var(--suit-pct);
+  animation: super-count 1880ms cubic-bezier(0.45, 0.05, 0.3, 1) both;
+}
+.super-shade .super-hud-count,
+.super-gearhead .super-hud-count { color: var(--trim); }
+.super-hud-count::after { content: counter(suit-pct) "%"; }
+@keyframes super-count {
+  from { --suit-pct: 0; }
+  to { --suit-pct: 100; }
 }
 
-/* Over anything it can press, the arrow leans in and glows in its suit colour. */
+/* ---- Reacting to what it is over --------------------------------------- */
+/* A control: the arrow leans in and glows in its suit colour. */
 .super-hover .super-body {
   transform: rotate(-9deg) scale(1.1);
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--suit) 80%, transparent)) drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28));
+}
+/* The comic: it charges its power, pulsing, propulsion up. */
+.super-aim .super-body {
+  transform: rotate(-6deg) scale(1.12);
+  animation: super-charged 0.9s ease-in-out infinite;
+}
+@keyframes super-charged {
+  0%, 100% { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--suit) 60%, transparent)) drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28)); }
+  50% { filter: drop-shadow(0 0 8px var(--suit)) drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28)); }
+}
+.super-aim .super-fx { scale: 1.12; }
+/* Something switched off: the suit greys and shakes its head. */
+.super-blocked .super-body {
+  filter: grayscale(0.7) drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28));
+  animation: super-nope 420ms ease-out;
+}
+.super-blocked .super-fx { opacity: 0.25; }
+.hero-nope .super { animation: super-nope 420ms ease-out; }
+@keyframes super-nope {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -3px 0; }
+  40% { translate: 3px 0; }
+  60% { translate: -2px 0; }
+  80% { translate: 1.5px 0; }
 }
 .super-move .super-body { transform: rotate(-4deg); }
 /* A press: it kicks back toward its tail and snaps forward. */
@@ -385,8 +521,46 @@ button:disabled {
   30% { transform: translate(1.5px, 2.5px) scale(0.86) rotate(4deg); }
   100% { transform: none; }
 }
-.super-win .super-body { transform: scale(1.2) rotate(-8deg); filter: drop-shadow(0 0 7px rgb(255 212 0 / 0.9)); }
-.super-ko .super-body { transform: rotate(150deg) scale(0.82); filter: grayscale(0.85); }
+/* Pulling a bag apart: it leans back into the tug, thrusters straining. */
+.super-grip .super-body {
+  transform: rotate(12deg) scale(0.9) translateY(1.5px);
+  animation: super-strain 120ms steps(2) infinite alternate;
+}
+@keyframes super-strain { to { translate: 0.6px -0.4px; } }
+.super-grip .super-thrust { scale: 1.3 2.3; }
+.super-grip .super-wing { opacity: 1; rotate: 0deg; }
+
+/* Zapped by another hero: a white flash, a flinch, a flicker of the plating. */
+.super-hit .super-body { animation: super-flinch 540ms cubic-bezier(0.2, 1.2, 0.4, 1); }
+@keyframes super-flinch {
+  0% { transform: rotate(-22deg) scale(0.8); filter: brightness(3.2) drop-shadow(0 0 6px #fff); }
+  35% { transform: rotate(12deg) scale(1.05); filter: brightness(1.4) drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.28)); }
+  65% { transform: rotate(-5deg); }
+  100% { transform: none; }
+}
+.super-hit .super-armor { animation: super-flicker 360ms steps(2) 2; }
+@keyframes super-flicker { 50% { opacity: 0.2; } }
+/* A scrap won: it swells and flexes. Lost: it spins out and sees stars. */
+.super-win .super-body {
+  transform: scale(1.2) rotate(-8deg);
+  filter: drop-shadow(0 0 7px rgb(255 212 0 / 0.9));
+  animation: super-flex 900ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes super-flex {
+  0% { transform: none; }
+  30% { transform: scale(1.5) rotate(-16deg); }
+  100% { transform: scale(1.2) rotate(-8deg); }
+}
+.super-win .super-fx { scale: 1.3; }
+.super-ko .super-body {
+  transform: rotate(150deg) scale(0.82);
+  filter: grayscale(0.85);
+  animation: super-spinout 760ms cubic-bezier(0.15, 0.8, 0.3, 1);
+}
+@keyframes super-spinout {
+  from { transform: rotate(0deg) scale(1.1); filter: brightness(2); }
+  to { transform: rotate(510deg) scale(0.82); filter: grayscale(0.85); }
+}
 .super-ko .super-fx { opacity: 0; }
 .super-stars {
   position: absolute;
@@ -407,17 +581,18 @@ button:disabled {
   opacity: 0;
   pointer-events: none;
 }
-.super-act .super-burst,
-.super-suit .super-burst { animation: super-burst 460ms ease-out; }
+.super-act .super-burst { animation: super-burst 460ms ease-out; }
 @keyframes super-burst {
   0% { opacity: 1; transform: scale(0.5) rotate(0deg); }
   100% { opacity: 0; transform: scale(1.7) rotate(22deg); }
 }
 
-/* Jets: flicker always, stretch when moving, flare over a control, blast on a press. */
+/* ---- Powers, alive with speed ------------------------------------------ */
+/* Jets: flicker always, stretch with speed, flare over a control, blast on a press. */
 .super-thrust {
   transform-box: fill-box;
   transform-origin: 50% 0%;
+  scale: calc(1 + var(--boost, 0) * 0.2) calc(1 + var(--boost, 0) * 1.5);
   transition: scale 180ms ease;
 }
 .super-flame {
@@ -426,9 +601,10 @@ button:disabled {
   animation: super-flame 90ms steps(2) infinite alternate;
 }
 .super-flame-core { animation-duration: 70ms; }
-.super-move .super-thrust { scale: 1.05 1.7; }
 .super-hover .super-thrust { scale: 1.15 1.3; }
+.super-aim .super-thrust { scale: 1.2 1.7; }
 .super-act .super-thrust,
+.super-win .super-thrust,
 .super-suit .super-thrust { scale: 1.35 2.4; }
 @keyframes super-flame {
   from { transform: scaleY(0.82) scaleX(0.92); opacity: 0.85; }
@@ -437,14 +613,18 @@ button:disabled {
 .super-glow { animation: super-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes super-pulse { 50% { opacity: 0.25; transform: scale(0.8); } }
 
-/* Speed streaks run off the tail and lengthen with speed; sparks spit at the tip. */
+/* Speed streaks run off the tail and grow with speed; sparks spit at the tip. */
 .super-streaks path { animation: super-streak 420ms ease-in infinite; }
 .super-streaks path:nth-child(2) { animation-delay: -140ms; }
 .super-streaks path:nth-child(3) { animation-delay: -280ms; }
-.super-streaks { opacity: 0.4; transition: opacity 160ms ease; }
-.super-move .super-streaks,
-.super-act .super-streaks { opacity: 1; }
-.super-move .super-streaks path { animation-duration: 240ms; }
+.super-streaks {
+  opacity: calc(0.35 + var(--boost, 0) * 0.65);
+  scale: 1 calc(1 + var(--boost, 0) * 0.9);
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+}
+.super-act .super-streaks,
+.super-aim .super-streaks { opacity: 1; }
 @keyframes super-streak {
   0% { transform: translate(-1px, -2.2px); opacity: 0; }
   30% { opacity: 1; }
@@ -452,59 +632,458 @@ button:disabled {
 }
 .super-spark { animation: super-flick 1.4s steps(1) infinite; }
 .super-hover .super-spark,
+.super-aim .super-spark,
 .super-act .super-spark { animation-duration: 0.3s; }
 @keyframes super-flick { 0%, 60% { opacity: 0; } 62%, 70% { opacity: 1; } 72%, 100% { opacity: 0; } }
 
-/* Impact lines only when it hits something. */
-.super-impact { opacity: 0; }
+/* Impact lines when it hits something, and a hint of them at speed. */
+.super-impact { opacity: calc(var(--boost, 0) * 0.5); }
 .super-act .super-impact,
-.super-suit .super-impact { animation: super-impact 360ms ease-out; }
-.super-move .super-impact { opacity: 0.35; }
+.super-win .super-impact { animation: super-impact 360ms ease-out; }
 @keyframes super-impact { 0% { opacity: 1; transform: translate(-1px, -1px); } 100% { opacity: 0; transform: translate(2px, 2px); } }
 
-/* A scan line sweeps the tech plating; the reticle turns, and locks on over a control. */
+/* A scan line sweeps the tech plating; the reticle turns, and locks on over a target. */
 .super-scan { animation: super-scan 1.8s ease-in-out infinite; }
 @keyframes super-scan { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.7; } 85% { opacity: 0.7; } 100% { transform: translateY(26px); opacity: 0; } }
 .super-reticle { transform-box: fill-box; transform-origin: center; animation: super-spin 6s linear infinite; opacity: 0.55; transition: opacity 160ms ease; }
 .super-hover .super-reticle,
+.super-aim .super-reticle,
 .super-act .super-reticle { opacity: 1; animation-duration: 1.2s; }
 
 /* Runes turn round the tip; twinkles come and go. */
 .super-runes { transform-box: fill-box; transform-origin: center; animation: super-spin 4s linear infinite; }
 .super-hover .super-runes,
+.super-aim .super-runes,
 .super-act .super-runes { animation-duration: 1s; stroke-width: 1.4; }
 .super-twinkle { transform-box: fill-box; transform-origin: center; animation: super-twinkle 1.8s ease-in-out infinite; }
 .super-twinkle-late { animation-delay: -0.9s; }
 @keyframes super-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1); } }
 
-/* Afterimages: close behind at rest, strung out when moving. */
-.super-ghosts path { transition: transform 200ms ease; }
-.super-ghosts path:first-child { transform: translate(3.2px, 2.4px); }
-.super-ghosts path:last-child { transform: translate(6.4px, 4.8px); }
+/* Afterimages: close behind at rest, strung out back along the path when moving. */
+.super-ghosts path:first-child { transform: translate(calc(3.2px + var(--tx, 0) * 6px), calc(2.4px + var(--ty, 0) * 6px)); }
+.super-ghosts path:last-child { transform: translate(calc(6.4px + var(--tx, 0) * 13px), calc(4.8px + var(--ty, 0) * 13px)); }
 .super-ghosts { animation: super-flick-soft 2.4s ease-in-out infinite; }
-.super-move .super-ghosts path:first-child { transform: translate(5px, 3.6px); }
-.super-move .super-ghosts path:last-child { transform: translate(10px, 7.4px); }
 @keyframes super-flick-soft { 50% { opacity: 0.55; } }
 
 /* Lightning crackles along the edges. */
 .super-arc { animation: super-flick 0.9s steps(1) infinite; }
 .super-arc-late { animation-delay: -0.45s; }
 .super-hover .super-arc,
+.super-aim .super-arc,
 .super-act .super-arc { animation-duration: 0.22s; }
 
 /* The vine sways from the tail. */
 .super-vine { transform-box: fill-box; transform-origin: 0% 0%; animation: super-sway 2.6s ease-in-out infinite; }
-.super-hover .super-vine { animation-duration: 0.9s; }
+.super-hover .super-vine,
+.super-aim .super-vine { animation-duration: 0.9s; }
+
+/* Gale's wings: folded away at rest, swept open with speed, flared over a target. */
+.super-wing {
+  stroke: var(--color-ink);
+  stroke-width: 0.7;
+  stroke-linejoin: round;
+  opacity: clamp(0, calc(var(--boost, 0) * 2.2 - 0.25), 1);
+  transition: opacity 140ms ease;
+}
+.super-gale .super-wing { fill: #0a7ccf; }
+.super-wing-l { transform-origin: 5.2px 18px; rotate: calc((1 - min(1, var(--boost, 0) * 1.8)) * -50deg); }
+.super-wing-r { transform-origin: 15.4px 18.8px; rotate: calc((1 - min(1, var(--boost, 0) * 1.8)) * 50deg); }
+.super-aim .super-wing,
+.super-act .super-wing,
+.super-win .super-wing { opacity: 1; rotate: 0deg; }
+
+/* ---- The second cast ----------------------------------------------------- */
+/* Tether: the grapple line sways from the tail. */
+.super-cable { transform-box: fill-box; transform-origin: 50% 0%; animation: super-sway 1.8s ease-in-out infinite; }
+.super-hover .super-cable,
+.super-aim .super-cable { animation-duration: 0.7s; }
+/* Thunderhead: the cloud bobs over the tip, and strikes faster over a target. */
+.super-cloud { animation: super-bob 2.4s ease-in-out infinite; }
+.super-hover .super-cloud,
+.super-aim .super-cloud { animation-duration: 0.8s; }
+@keyframes super-bob { 50% { translate: 0 -0.9px; } }
+/* Sigil: the inner ring turns the other way. */
+.super-runes-rev { animation-direction: reverse; animation-duration: 2.6s; }
+/* Paragon and Sovereign: capes stream back with speed and billow. */
+.super-cape {
+  transform-origin: 4.6px 9px;
+  rotate: calc(var(--boost, 0) * 22deg + 3deg);
+  scale: calc(1 + var(--boost, 0) * 0.35) 1;
+  animation: super-billow 1.6s ease-in-out infinite;
+  transition: rotate 160ms ease;
+}
+@keyframes super-billow { 50% { translate: -0.5px 0.4px; } }
+/* Their eyes glint over a target and blaze on a shot; Sovereign's always smoulder. */
+.super-eyes { opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity 120ms ease; }
+.super-eyes-red { opacity: 0.55; }
+.super-hover .super-eyes,
+.super-aim .super-eyes,
+.super-act .super-eyes { opacity: 1; animation: super-pulse 0.5s ease-in-out infinite; }
+/* Nocturne: the scalloped cape spreads into a glide with speed. */
+.super-glide-l,
+.super-glide-r { fill: #2b2f3a; stroke: #94a3b8; }
+.super-glide-l { transform-origin: 5.2px 15.4px; rotate: calc((1 - min(1, var(--boost, 0) * 1.8)) * -55deg); }
+.super-glide-r { transform-origin: 15.4px 18.8px; rotate: calc((1 - min(1, var(--boost, 0) * 1.8)) * 55deg); }
+/* Carapace: wing-cases part with speed; blades spring out on a hit. */
+.super-elytra-l { stroke: #c084fc; translate: calc(var(--boost, 0) * -2.6px) 0; }
+.super-elytra-r { stroke: #c084fc; translate: calc(var(--boost, 0) * 2.6px) calc(var(--boost, 0) * 1px); }
+.super-blades { opacity: 0; transform-box: fill-box; transform-origin: center; scale: 0.3; transition: opacity 120ms ease, scale 180ms cubic-bezier(0.2, 1.6, 0.4, 1); }
+.super-act .super-blades,
+.super-win .super-blades,
+.super-grip .super-blades { opacity: 1; scale: 1; }
+/* Menagerie: a cat at rest, a bird at speed, a rhino charging on a press. */
+.super-animal { opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity 140ms ease; }
+.super-animal-cat { opacity: clamp(0, calc(1 - var(--boost, 0) * 2.5), 1); }
+.super-animal-bird { opacity: clamp(0, calc(var(--boost, 0) * 2.5 - 0.6), 1); animation: super-flap 0.3s ease-in-out infinite alternate; }
+@keyframes super-flap { to { scale: 1 0.55; } }
+.super-act .super-animal,
+.super-grip .super-animal { opacity: 0; }
+.super-act .super-animal-rhino,
+.super-grip .super-animal-rhino { opacity: 1; animation: super-rhino 360ms ease-out; }
+@keyframes super-rhino { from { translate: 5px 2px; } }
+/* Marshal: smoke curls off the barrel after a shot. */
+.super-smoke { opacity: 0; }
+.super-act .super-smoke { animation: super-smoke 900ms ease-out; }
+@keyframes super-smoke {
+  0% { opacity: 0.9; translate: 0 1px; }
+  100% { opacity: 0; translate: 0 -4px; }
+}
+/* Inkwell: ink drips off the tail; a hard noir shadow. */
+.super-drip { transform-box: fill-box; transform-origin: 50% 0%; animation: super-drip 1.8s ease-in infinite; }
+.super-drip-late { animation-delay: -0.9s; }
+@keyframes super-drip {
+  0% { translate: 0 0; scale: 0.4; opacity: 0; }
+  20% { opacity: 1; scale: 1; }
+  80% { translate: 0 5px; opacity: 1; }
+  100% { translate: 0 8px; opacity: 0; }
+}
+.super-inkwell .super-body { filter: drop-shadow(1.6px 1.6px 0 rgb(0 0 0 / 0.35)); }
+/* Kunai: the shadow double a step behind (further at speed); an orb spins at the tip on a target. */
+.super-clone { transform: translate(calc(3px + var(--tx, 0) * 9px), calc(2px + var(--ty, 0) * 9px)); animation: super-flick-soft 2s ease-in-out infinite; }
+.super-orb { opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity 120ms ease; }
+.super-hover .super-orb,
+.super-aim .super-orb,
+.super-act .super-orb { opacity: 1; animation: super-spin 0.6s linear infinite; }
+
+/* Shade in disguise: an ordinary hand, or another hero, with a tell of magenta. */
+.super-hand {
+  fill: #fff;
+  stroke: var(--color-ink);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.super-tell { fill: #e4007c; animation: super-flick 2.2s steps(1) infinite; }
+.super-tell-edge {
+  fill: none;
+  stroke: #e4007c;
+  stroke-width: 0.6;
+  stroke-dasharray: 3 9;
+  animation: super-march 900ms linear infinite;
+}
+.super-morph {
+  transform-box: fill-box;
+  transform-origin: 30% 30%;
+  animation: super-morph 380ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes super-morph {
+  0% { transform: scale(0.15, 1.3); opacity: 0.2; }
+  45% { transform: scale(1.15, 0.9); opacity: 1; }
+  100% { transform: none; }
+}
 
 /* As a face in a chip: centred, still, no power. */
+.super-badge { rotate: none; }
 .super-badge .super-body { translate: 11% 0; }
 .super-badge .super-fx,
 .super-badge .super-burst { display: none; }
 
 @keyframes super-spin { to { rotate: 360deg; } }
 @keyframes super-sway { 0%, 100% { rotate: -8deg; } 50% { rotate: 8deg; } }
-@media (prefers-reduced-motion: reduce) {
-  .super *,
-  .super-body { animation: none !important; transition: none !important; }
+
+/* ---- Your hero on the page --------------------------------------------- */
+/* Beside a text field it perches, smaller, and taps along as you type. */
+.hero-docked .super { scale: 0.82; }
+.hero-docked .super-body { animation: hero-perch 2.2s ease-in-out infinite; }
+@keyframes hero-perch { 50% { translate: 0 -1.5px; } }
+.hero-typing .super-fx { animation: hero-tap 160ms ease-out; }
+@keyframes hero-tap { 40% { scale: 1.3; } }
+
+/* The HUD locking on to a control: corners snap in, the name types out. */
+.hero-lock {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  filter: drop-shadow(0 0 0.6px rgb(20 20 20 / 0.9));
+}
+.hero-lock i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 0 solid var(--glow);
+  animation:
+    hero-lock-in 300ms cubic-bezier(0.2, 1.5, 0.35, 1) both,
+    hero-lock-breathe 1.4s ease-in-out 300ms infinite;
+}
+.hero-lock i:nth-child(1) { left: 0; top: 0; border-width: 2.5px 0 0 2.5px; border-top-left-radius: 4px; --ox: -10px; --oy: -10px; }
+.hero-lock i:nth-child(2) { right: 0; top: 0; border-width: 2.5px 2.5px 0 0; border-top-right-radius: 4px; --ox: 10px; --oy: -10px; }
+.hero-lock i:nth-child(3) { right: 0; bottom: 0; border-width: 0 2.5px 2.5px 0; border-bottom-right-radius: 4px; --ox: 10px; --oy: 10px; }
+.hero-lock i:nth-child(4) { left: 0; bottom: 0; border-width: 0 0 2.5px 2.5px; border-bottom-left-radius: 4px; --ox: -10px; --oy: 10px; }
+@keyframes hero-lock-in {
+  from { translate: var(--ox) var(--oy); opacity: 0; rotate: 20deg; }
+  60% { opacity: 1; }
+  to { translate: 0 0; opacity: 1; rotate: 0deg; }
+}
+@keyframes hero-lock-breathe { 50% { translate: calc(var(--ox) * 0.16) calc(var(--oy) * 0.16); } }
+.hero-lock-fire i { animation: hero-lock-fire 300ms ease-out; }
+@keyframes hero-lock-fire {
+  0% { translate: calc(var(--ox) * -0.35) calc(var(--oy) * -0.35); border-color: #fff; }
+  100% { translate: 0 0; }
+}
+.hero-lock-comic i { width: 16px; height: 16px; border-width: 0; }
+.hero-lock-comic i:nth-child(1) { border-width: 3px 0 0 3px; }
+.hero-lock-comic i:nth-child(2) { border-width: 3px 3px 0 0; }
+.hero-lock-comic i:nth-child(3) { border-width: 0 3px 3px 0; }
+.hero-lock-comic i:nth-child(4) { border-width: 0 0 3px 3px; }
+.hero-lock-blocked i { border-color: #9a9a95; border-style: dashed; animation: hero-lock-in 300ms cubic-bezier(0.2, 1.5, 0.35, 1) both; }
+.hero-lock-label {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 5px);
+  white-space: nowrap;
+  padding: 2px 7px 2px 6px;
+  border-left: 3px solid var(--glow);
+  border-radius: 2px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font: 600 9.5px/1.4 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  animation: hero-type 340ms steps(var(--n), end) 90ms both;
+}
+.hero-lock[data-below="1"] .hero-lock-label { bottom: auto; top: calc(100% + 5px); }
+.hero-lock[data-end="1"] .hero-lock-label { left: auto; right: 0; }
+.hero-lock-blocked .hero-lock-label { text-decoration: line-through; color: #b9b9b4; border-left-color: #9a9a95; }
+.hero-lock-comic .hero-lock-label { left: 50%; translate: -50% 0; bottom: calc(100% + 8px); }
+.hero-lock-comic[data-below="1"] .hero-lock-label { top: 10px; bottom: auto; }
+.hero-lock-comic .hero-lock-label::before { content: "▸ "; color: var(--glow); }
+@keyframes hero-type {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
 }
 
+/* Its name, lettered as the suit comes on. */
+.hero-title {
+  position: absolute;
+  display: grid;
+  justify-items: start;
+  transform-origin: 0% 100%;
+  animation: hero-title 1500ms cubic-bezier(0.2, 1.3, 0.35, 1) both;
+}
+.hero-title-name {
+  font-family: var(--font-anton), Impact, sans-serif;
+  font-size: 42px;
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 1.6px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 3px 3px 0 var(--color-ink);
+}
+.hero-title-move {
+  margin-top: 6px;
+  padding: 2px 7px 2px 6px;
+  border-left: 3px solid var(--glow);
+  border-radius: 2px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font: 600 9.5px/1.4 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  animation: hero-type 420ms steps(var(--n), end) 260ms both;
+}
+@keyframes hero-title {
+  0% { opacity: 0; transform: scale(2.4) rotate(-14deg); }
+  14% { opacity: 1; transform: scale(0.92) rotate(-5deg); }
+  22% { transform: scale(1.04) rotate(-6deg); }
+  80% { opacity: 1; transform: rotate(-6deg) translateY(0); }
+  100% { opacity: 0; transform: rotate(-6deg) translateY(-16px); }
+}
+.hero-sfx-caption {
+  display: block;
+  width: max-content;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  -webkit-text-stroke: 0;
+  font: 600 10px/1.5 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* ---- Heroes meeting ---------------------------------------------------- */
+/* Someone else's hero: a name tag when they arrive, suit up, or square up to you. */
+.hero-tag {
+  position: absolute;
+  left: 70%;
+  top: 92%;
+  padding: 1px 6px 1px 5px;
+  border-left: 3px solid var(--glow);
+  border-radius: 2px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font: 600 9px/1.5 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0 3px;
+  transition: opacity 200ms ease, translate 200ms ease;
+}
+.hero-peer[data-tag="1"] > .hero-tag { opacity: 1; translate: 0 0; }
+/* Arriving: it warps in. */
+.hero-arrive { animation: hero-arrive 640ms cubic-bezier(0.2, 1.5, 0.35, 1); }
+@keyframes hero-arrive {
+  0% { scale: 0; filter: brightness(3) blur(2px); }
+  55% { scale: 1.3; filter: none; }
+  100% { scale: 1; }
+}
+/* Squared up: both tense, trembling more the closer they get. */
+.hero-rival .super { animation: super-tense 80ms steps(2) infinite alternate; }
+@keyframes super-tense {
+  from { translate: calc(var(--rival, 0) * -1px) calc(var(--rival, 0) * 0.6px); }
+  to { translate: calc(var(--rival, 0) * 1px) calc(var(--rival, 0) * -0.6px); }
+}
+.hero-rival .super-fx { scale: calc(1 + var(--rival, 0) * 0.3); }
+/* Near Sovereign, other heroes tremble. */
+.hero-dread .super { animation: super-dread 60ms steps(2) infinite alternate; }
+@keyframes super-dread {
+  from { translate: -1.4px 0.6px; }
+  to { translate: 1.4px -0.6px; }
+}
+.hero-powers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-arcs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.hero-arc-glow {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  filter: blur(1.4px);
+}
+.hero-arc-core {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.hero-vs {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  font-family: var(--font-anton), Impact, sans-serif;
+  font-size: 20px;
+  line-height: 1;
+  color: #ffd400;
+  -webkit-text-stroke: 1.3px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 2px 2px 0 var(--color-ink);
+}
+
+/* ---- Powers landing ---------------------------------------------------- */
+/* Each drawing is centred on the point it lands (0, 0); parts fly out from there. */
+.impact,
+.clash,
+.warp {
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.imp-flash { animation: imp-flash 320ms ease-out both; }
+@keyframes imp-flash { from { opacity: 1; transform: scale(0.4); } to { opacity: 0; transform: scale(1.8); } }
+.imp-ray { animation: imp-ray 480ms cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+@keyframes imp-ray {
+  0% { opacity: 0; transform: scale(0.4); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.2); }
+}
+.imp-ring { animation: imp-ring 560ms cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+@keyframes imp-ring { from { opacity: 1; transform: scale(0.4); } to { opacity: 0; transform: scale(2.7); } }
+.imp-crack { stroke-dasharray: 1; animation: imp-crack 620ms ease-out both; }
+@keyframes imp-crack {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  35% { stroke-dashoffset: 0; }
+  70% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.imp-dust { animation: imp-dust 620ms ease-out both; }
+@keyframes imp-dust { from { opacity: 0.95; transform: scale(0.6); } to { opacity: 0; transform: translateY(-11px) scale(1.25); } }
+.imp-lock { animation: imp-lock 560ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes imp-lock {
+  0% { opacity: 0; transform: scale(1.9) rotate(45deg); }
+  40% { opacity: 1; transform: scale(0.85) rotate(0deg); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+.imp-cross { animation: imp-cross 520ms ease-out 120ms both; }
+@keyframes imp-cross { 0% { opacity: 0; transform: scale(1.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(0.9); } }
+.imp-glyph { animation: imp-glyph 700ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes imp-glyph {
+  0% { opacity: 0; transform: rotate(-90deg) scale(0.3); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(70deg) scale(1.25); }
+}
+.imp-twinkle { animation: imp-twinkle 620ms ease-out 100ms both; }
+@keyframes imp-twinkle { 0% { opacity: 0; transform: scale(0.3); } 40% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.3) rotate(30deg); } }
+.imp-splat { animation: imp-splat 620ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes imp-splat { 0% { transform: scale(0.2); opacity: 1; } 45% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+.imp-drop { animation: imp-drop 560ms ease-out both; }
+@keyframes imp-drop { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-12px); } }
+.imp-ripple { animation: imp-ring 620ms ease-out both; }
+.imp-late { animation-delay: 150ms; }
+.imp-bolt { animation: imp-bolt 420ms steps(1) both; }
+@keyframes imp-bolt { 0%, 55% { opacity: 1; } 25%, 75%, 100% { opacity: 0; } }
+.imp-petal { animation: imp-petal 700ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes imp-petal { from { opacity: 1; transform: scale(0.4); } to { opacity: 0; transform: rotate(80deg) translateY(-14px) scale(1); } }
+
+.clash-star { animation: clash-star 760ms cubic-bezier(0.2, 1.5, 0.35, 1) both; }
+.clash-inner { animation-delay: 40ms; }
+@keyframes clash-star {
+  0% { opacity: 0; transform: scale(0.2) rotate(-20deg); }
+  25% { opacity: 1; transform: scale(1.1) rotate(4deg); }
+  70% { opacity: 1; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.15); }
+}
+.clash-ring { animation: imp-ring 620ms ease-out both; }
+.clash-late { animation-delay: 120ms; }
+.warp-ring { animation: imp-ring 620ms ease-out both; }
+.warp-streak { animation: warp-streak 520ms ease-in both; }
+@keyframes warp-streak { from { opacity: 0; transform: translateY(-14px) scaleY(2); } 40% { opacity: 1; } to { opacity: 0; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .super,
+  .super *,
+  .hero-lock *,
+  .hero-title,
+  .hero-title * { animation: none !important; transition: none !important; }
+  .super { rotate: none; }
+  .super-hud,
+  .super-plates,
+  .super-blueprint,
+  .hero-powers { display: none; }
+}

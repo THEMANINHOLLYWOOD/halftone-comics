@@ -3,9 +3,10 @@
 
 import * as THREE from "three";
 import { drawPaper, paperKey, type PaperFonts } from "./paper";
-import type { StageCallbacks, StageFace, StageSheet } from "./types";
+import type { StageCallbacks, StageFace, StageSheet, ShareHandlers } from "./types";
 import { tipAngleFor } from "./curl";
-import { sealPose } from "./seal";
+import { samePicture } from "./art";
+import { ripsThrough, tearFromDrag, tearPose } from "./seal";
 import { bookFrame, bookLayoutFor, stepBook, type BookLayout } from "./view";
 import { edgeBand } from "./edges";
 
@@ -301,16 +302,110 @@ interface Item {
   depth: number;
   /** The sealed bag around it, if this device has never opened it. */
   bag: Bag | null;
-  seal: Spring;
+  /** How far down the bag is torn (0 sealed, 1 torn through), and how far its halves have swung open. */
+  tear: Spring;
+  open: Spring;
+  /** Torn by someone on this screen (rather than mirrored from someone else's). */
+  tearLocal: boolean;
   sealReported: boolean;
 }
 
 interface Bag {
   group: THREE.Group;
   sleeve: THREE.ShaderMaterial;
+  /** The front of the sleeve, which tears. */
+  torn: THREE.ShaderMaterial;
+  front: THREE.Mesh;
   flapPivot: THREE.Group;
-  tape: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** The tape over the flap, in the two halves it splits into. */
+  tape: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[];
+  h: number;
 }
+
+/** Where a bag's tear runs at a height: a jagged line near the middle (the same in both shaders). */
+const TEAR_LINE = /* glsl */ `
+  float tearX(float y) {
+    return (sin(y * 53.0) * 0.5 + sin(y * 131.0 + 1.3) * 0.32 + sin(y * 19.0 + 0.7) * 0.6) * 0.013;
+  }
+  // How far past this point the tear has run (positive once torn), and the width of the split there.
+  float tearReach(vec2 p, vec2 size, float tear) {
+    return tear - (size.y * 0.5 - p.y) / size.y;
+  }
+`;
+
+/** The front of a sleeve, tearing down the middle: its edges curl back as the tear runs, then both halves swing open. */
+const TORN_VERTEX = /* glsl */ `
+  uniform float uTear;
+  uniform float uOpen;
+  uniform vec2 uSize;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec2 vRest;
+  varying float vCurl;
+  ${TEAR_LINE}
+  void main() {
+    vUv = uv;
+    vec3 p = position;
+    vRest = p.xy;
+    float reach = tearReach(p.xy, uSize, uTear);
+    float rel = p.x - tearX(p.y);
+    float side = rel >= 0.0 ? 1.0 : -1.0;
+    float near = 1.0 - smoothstep(0.0, uSize.x * 0.4, abs(rel));
+    // Torn edges curl back toward you, more the further the tear has run past them.
+    float curl = smoothstep(-0.02, 0.08, reach) * clamp(reach * 2.4 + 0.2, 0.0, 1.0);
+    p.z += curl * near * near * 0.12;
+    vCurl = curl * near * near;
+    // Torn through, each half swings open like a door on its outer edge.
+    float hinge = side * uSize.x * 0.5;
+    float dx = p.x - hinge;
+    float ang = uOpen * 1.75;
+    p.x = hinge + dx * cos(ang);
+    p.z += -side * dx * sin(ang);
+    p.y -= uOpen * uOpen * 0.35;
+    float a = side * ang;
+    vNormal = normalMatrix * vec3(sin(a), 0.0, cos(a));
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vViewPos = mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const TORN_FRAGMENT = /* glsl */ `
+  uniform float uFade;
+  uniform float uTear;
+  uniform float uOpen;
+  uniform vec2 uSize;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec2 vRest;
+  varying float vCurl;
+  ${TEAR_LINE}
+  void main() {
+    float reach = tearReach(vRest, uSize, uTear);
+    float d = abs(vRest.x - tearX(vRest.y));
+    // The split: a hairline at the tip, gaping wider toward the top; wider still once the halves part.
+    float gap = reach > 0.0 ? 0.003 + reach * 0.11 + (uOpen > 0.001 ? uSize.x / 22.0 : 0.0) : -1.0;
+    if (d < gap) discard;
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(-vViewPos);
+    float facing = abs(dot(n, v));
+    float fres = pow(1.0 - facing, 2.0);
+    float crinkle = 0.5 + 0.5 * sin(vUv.x * 9.0 + vUv.y * 14.0 + sin(vUv.y * 31.0 + vUv.x * 5.0) * 0.8);
+    float sheen = smoothstep(0.86, 1.0, crinkle) * 0.32 + smoothstep(0.7, 1.0, sin(vUv.x * 2.2 - vUv.y * 1.4 + 0.6)) * 0.12;
+    float edge = smoothstep(0.985, 1.0, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)) * 2.0) * 0.35;
+    // Milky like the rest of the bag; brighter where a torn edge curls back toward you.
+    float a = 0.09 + fres * 0.3 + sheen + edge + vCurl * 0.45;
+    // Stretched plastic goes white along a tear (and just ahead of its tip), with a little shadow beyond.
+    float g = max(gap, 0.0);
+    float torn = smoothstep(-0.03, 0.0, reach) * smoothstep(0.0, 0.015, uTear);
+    float stress = (1.0 - smoothstep(g, g + 0.02, d)) * torn;
+    float shadow = smoothstep(g + 0.016, g + 0.022, d) * (1.0 - smoothstep(g + 0.03, g + 0.04, d)) * torn;
+    vec3 col = mix(vec3(1.0), vec3(0.08), shadow);
+    a = max(max(a, stress * 0.95), shadow * 0.3);
+    gl_FragColor = vec4(col, a * (1.0 - uFade));
+  }
+`;
 
 /** A clear poly sleeve: mostly invisible, catching light at grazing angles and along its crinkles. */
 const SLEEVE_VERTEX = /* glsl */ `
@@ -338,14 +433,18 @@ const SLEEVE_FRAGMENT = /* glsl */ `
     float crinkle = 0.5 + 0.5 * sin(vUv.x * 9.0 + vUv.y * 14.0 + sin(vUv.y * 31.0 + vUv.x * 5.0) * 0.8);
     float sheen = smoothstep(0.86, 1.0, crinkle) * 0.32 + smoothstep(0.7, 1.0, sin(vUv.x * 2.2 - vUv.y * 1.4 + 0.6)) * 0.12;
     float edge = smoothstep(0.985, 1.0, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)) * 2.0) * 0.35;
-    float a = (0.05 + fres * 0.3 + sheen + edge) * (1.0 - uFade);
+    // A little milky, as poly bags are, so a tear in one shows clear.
+    float a = (0.09 + fres * 0.3 + sheen + edge) * (1.0 - uFade);
     gl_FragColor = vec4(vec3(1.0), a);
   }
 `;
 
 interface Pointer {
   id: number;
-  mode: "grab" | "pan" | "turn";
+  /** Turning a sheet, panning the shelf, turning a page, or tearing a comic out of its bag. */
+  mode: "grab" | "pan" | "turn" | "tear";
+  /** Tearing: how far the bag was already torn when this pull began. */
+  tearFrom?: number;
   /** Reading: the leaf being turned, and which way (1 onto the left, -1 back to the right). */
   leaf?: number;
   dir?: 1 | -1;
@@ -396,6 +495,13 @@ export class Stage {
   private turned = false;
   private scroll = new Spring(130, 23);
   private pointer: Pointer | null = null;
+  /** Pages other people are pulling right now, by their session. */
+  private pulls = new Map<string, { leaf: number; dir: 1 | -1; tip: number; at: number }>();
+  /** Pulls lost to this screen in a tug, ignored until they let go. */
+  private ignored = new Set<string>();
+  /** Tugs already started during this pull. */
+  private tugged = new Set<string>();
+  private share: ShareHandlers | null = null;
   private hover = { x: 0, y: 0, inside: false };
   private wheelTimer: ReturnType<typeof setTimeout> | null = null;
   private wheelFrom = 0;
@@ -479,7 +585,7 @@ export class Stage {
         kept.back.face = sheet.back;
         kept.depth = 0.004 + (sheet.thickness ?? 0) * 0.02;
         // Opened elsewhere (or made here): out of the bag, unless it is sliding out right now.
-        if (!sheet.sealed && kept.bag && kept.seal.target === 0) this.dropBag(kept);
+        if (!sheet.sealed && kept.bag && kept.tear.target === 0) this.dropBag(kept);
         return kept;
       }
       return this.createItem(sheet);
@@ -693,7 +799,9 @@ export class Stage {
       edges,
       depth,
       bag: sheet.sealed ? this.makeBag(mesh, depth) : null,
-      seal: new Spring(soft ? 200 : 26, soft ? 30 : 9),
+      tear: new Spring(420, 42),
+      open: new Spring(soft ? 200 : 30, soft ? 30 : 8),
+      tearLocal: false,
       sealReported: false,
     };
   }
@@ -710,10 +818,19 @@ export class Stage {
     });
     const w = SHEET_W * 1.07;
     const h = SHEET_H * 1.06;
-    const face = new THREE.PlaneGeometry(w, h);
-    const front = new THREE.Mesh(face, sleeve);
+    const torn = new THREE.ShaderMaterial({
+      vertexShader: TORN_VERTEX,
+      fragmentShader: TORN_FRAGMENT,
+      uniforms: { uFade: sleeve.uniforms.uFade, uTear: { value: 0 }, uOpen: { value: 0 }, uSize: { value: new THREE.Vector2(w, h) } },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    // The front is finely divided so its torn edges can curl.
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h, 24, 40), torn);
     front.position.set(0, 0.02, 0.006);
-    const back = new THREE.Mesh(face, sleeve);
+    front.frustumCulled = false;
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sleeve);
     back.position.set(0, 0.02, -depth - 0.006);
     // The flap folds over the top of the front, hinged at the bag's top edge, taped down.
     const flapPivot = new THREE.Group();
@@ -721,28 +838,131 @@ export class Stage {
     const flap = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.16), sleeve);
     flap.position.y = -0.08;
     flapPivot.add(flap);
-    const tape = new THREE.Mesh(
-      new THREE.PlaneGeometry(SHEET_W * 0.34, 0.075),
-      new THREE.MeshBasicMaterial({ color: 0xf3e7b0, transparent: true, opacity: 0.78, depthWrite: false }),
-    );
-    tape.position.set(0, 0.02 + h / 2 - 0.15, 0.009);
-    tape.rotation.z = -0.03;
-    group.add(front, back, flapPivot, tape);
-    for (const child of [front, back, flap, tape]) child.renderOrder = 2;
+    // The tape across the middle of the flap: it splits in two where the tear starts.
+    const tape = [-1, 1].map((side) => {
+      const half = new THREE.Mesh(
+        new THREE.PlaneGeometry(SHEET_W * 0.17, 0.075),
+        new THREE.MeshBasicMaterial({ color: 0xf3e7b0, transparent: true, opacity: 0.78, depthWrite: false }),
+      );
+      half.position.set(side * SHEET_W * 0.085, 0.02 + h / 2 - 0.15, 0.009);
+      half.rotation.z = -0.03;
+      return half;
+    });
+    group.add(front, back, flapPivot, ...tape);
+    for (const child of [front, back, flap, ...tape]) child.renderOrder = 2;
     mesh.add(group);
-    return { group, sleeve, flapPivot, tape };
+    return { group, sleeve, torn, front, flapPivot, tape, h };
   }
 
-  /** Tear the tape, lift the flap, slide the comic out of its bag. */
-  breakSeal(key: string) {
+  /** Rip the bag open down the middle in one go (a tap, a power, opening it to read). */
+  breakSeal(key: string, fast = false, local = true) {
     const item = this.items.find((it) => it.key === key);
     if (!item?.bag) {
-      if (item) this.callbacks.onSealBroken?.(key);
+      if (item) this.callbacks.onSealBroken?.(key, local);
       return;
     }
-    item.seal.target = 1;
-    if (this.reducedMotion) item.seal.snap(1);
+    if (local) {
+      item.tearLocal = true;
+      this.share?.tear(key, 1);
+    }
+    // A titan rips it in a blink; anyone else in a good firm tug.
+    item.tear.stiffness = fast ? 160 : 46;
+    item.tear.damping = fast ? 26 : 13;
+    item.tear.target = 1;
+    if (this.reducedMotion) {
+      item.tear.snap(1);
+      item.open.snap(1);
+    }
     this.dirty = true;
+  }
+
+  /** The tear in the current comic's bag, if it has started: how far, whether it is being pulled, and where its tip is on screen. */
+  tearState(): { key: string; tear: number; held: boolean; tip: { x: number; y: number } } | null {
+    const item = this.items[this.index];
+    const bag = item?.bag;
+    if (!item || !bag || this.book || item.tear.value < 0.004) return null;
+    bag.front.updateMatrixWorld();
+    const tear = Math.min(Math.max(item.tear.value, 0), 1);
+    const v = new THREE.Vector3(0, bag.h / 2 - tear * bag.h, 0.01).applyMatrix4(bag.front.matrixWorld).project(this.camera);
+    const box = this.canvas.getBoundingClientRect();
+    return {
+      key: item.key,
+      tear,
+      held: this.pointer?.mode === "tear",
+      tip: { x: box.left + ((v.x + 1) / 2) * box.width, y: box.top + ((1 - v.y) / 2) * box.height },
+    };
+  }
+
+  /** Tell everyone else what happens on this screen as it happens. */
+  setShareHandlers(handlers: ShareHandlers | null) {
+    this.share = handlers;
+  }
+
+  /** Someone else is tearing this comic's bag: tear ours as far (a tear only grows; all the way rips it open). */
+  tearTo(key: string, target: number) {
+    const item = this.items.find((it) => it.key === key);
+    if (!item?.bag) return;
+    if (target >= 0.999) {
+      this.breakSeal(key, false, false);
+      return;
+    }
+    if (target <= item.tear.target) return;
+    item.tear.stiffness = 420;
+    item.tear.damping = 42;
+    item.tear.target = target;
+    this.dirty = true;
+  }
+
+  /** Someone else is pulling a page over (`tip`: the angle of its edge), or has let go (null). */
+  pullLeaf(session: string, leaf: number, dir: 1 | -1, tip: number | null) {
+    if (tip === null) {
+      this.pulls.delete(session);
+      this.ignored.delete(session);
+      this.tugged.delete(session);
+      this.dirty = true;
+      return;
+    }
+    this.pulls.set(session, { leaf, dir, tip, at: performance.now() });
+    this.dirty = true;
+    // Both pulling at once: a tug.
+    const p = this.pointer;
+    if (p?.mode === "turn" && !this.ignored.has(session) && !this.tugged.has(session)) {
+      this.tugged.add(session);
+      this.share?.tug(session, p.leaf ?? leaf);
+    }
+  }
+
+  /** Lost a tug: let go of the page this screen is pulling. */
+  cancelTurn() {
+    const p = this.pointer;
+    if (p?.mode !== "turn") return;
+    this.pointer = null;
+    if (this.canvas.hasPointerCapture(p.id)) this.canvas.releasePointerCapture(p.id);
+    if (p.leaf !== undefined && p.dir) this.share?.pull(p.leaf, p.dir, null);
+    this.dirty = true;
+  }
+
+  /** Won a tug: ignore that person's pull until they let go. */
+  ignorePull(session: string) {
+    this.ignored.add(session);
+    this.dirty = true;
+  }
+
+  /** Someone else's live pull on this leaf, if any (and not lost in a tug). */
+  private pullOn(leaf: number): { dir: 1 | -1; tip: number } | null {
+    const now = performance.now();
+    for (const [session, pull] of this.pulls) {
+      if (pull.leaf !== leaf || this.ignored.has(session)) continue;
+      // A pull that has gone quiet (they left mid-turn) lets go on its own.
+      if (now - pull.at > 900) continue;
+      return pull;
+    }
+    return null;
+  }
+
+  /** Is the comic in front of you still in its bag? */
+  sealedHere(): boolean {
+    return !this.book && !!this.items[this.index]?.bag;
   }
 
   /** Is this comic still in its bag? */
@@ -753,22 +973,31 @@ export class Stage {
   private stepSeal(item: Item, dt: number): boolean {
     const bag = item.bag;
     if (!bag) return false;
-    item.seal.step(dt);
-    const p = sealPose(Math.min(Math.max(item.seal.value, 0), 1));
-    bag.tape.material.opacity = 0.78 * (1 - p.tape);
-    bag.tape.position.x = p.tape * 0.28;
-    bag.tape.rotation.z = -0.03 - p.tape * 0.5;
-    bag.flapPivot.rotation.x = -p.flap * 2.4;
-    // The comic stays put while the bag slips away below it.
-    bag.group.position.y = -p.slide * (SHEET_H * 1.25);
-    bag.sleeve.uniforms.uFade.value = p.bagFade;
-    if (item.seal.value > 0.985 && !item.sealReported) {
+    item.tear.step(dt);
+    // Torn through: the halves swing open and fall away.
+    if (item.tear.value > 0.97 && item.open.target === 0) item.open.target = 1;
+    item.open.step(dt);
+    const tear = Math.min(Math.max(item.tear.value, 0), 1);
+    const open = Math.min(Math.max(item.open.value, 0), 1);
+    const pose = tearPose(tear, open);
+    bag.torn.uniforms.uTear.value = tear;
+    bag.torn.uniforms.uOpen.value = open;
+    bag.sleeve.uniforms.uFade.value = pose.fade;
+    bag.tape.forEach((half, i) => {
+      const side = i ? 1 : -1;
+      half.material.opacity = 0.78 * (1 - pose.fade);
+      half.position.x = side * (SHEET_W * 0.085 + pose.tapeSplit * 0.07 + open * 0.3);
+      half.rotation.z = -0.03 + side * pose.tapeSplit * 0.35;
+    });
+    bag.flapPivot.rotation.x = -pose.flap * 2.2;
+    bag.group.position.y = -open * open * 0.25;
+    if (open > 0.985 && !item.sealReported) {
       item.sealReported = true;
       this.dropBag(item);
-      this.callbacks.onSealBroken?.(item.key);
+      this.callbacks.onSealBroken?.(item.key, item.tearLocal);
       return true;
     }
-    return !item.seal.resting;
+    return !item.tear.resting || !item.open.resting;
   }
 
   private dropBag(item: Item) {
@@ -782,6 +1011,7 @@ export class Stage {
       if (mat && mat !== bag.sleeve) mat.dispose();
     });
     bag.sleeve.dispose();
+    bag.torn.dispose();
     item.bag = null;
   }
 
@@ -873,8 +1103,7 @@ export class Stage {
     // A face that now holds a different page goes back to bare paper while
     // the new art loads. A redraw of the same page keeps the old art up
     // until its replacement is ready.
-    const subject = (source: string) => source.split("?")[0];
-    if (slot.shown && subject(slot.shown) !== subject(want)) slot.on.snap(0);
+    if (slot.shown && !samePicture(slot.shown, want)) slot.on.snap(0);
     const accept = (texture: THREE.Texture) => {
       // Ignore results for a face that has changed or left the stage since.
       if (this.disposed || slot.loading !== want || !this.items.includes(item)) {
@@ -1081,6 +1310,15 @@ export class Stage {
       } catch {
         // The pointer is already gone (a very quick tap); nothing to hold.
       }
+      // Grabbing a page someone else is already pulling: a tug.
+      this.tugged.clear();
+      if (can) {
+        for (const [session, pull] of this.pulls) {
+          if (this.ignored.has(session) || now - pull.at > 900) continue;
+          this.tugged.add(session);
+          this.share?.tug(session, leaf);
+        }
+      }
       this.dirty = true;
       return;
     }
@@ -1090,6 +1328,7 @@ export class Stage {
     this.pointer = {
       id: event.pointerId,
       mode: grab ? "grab" : "pan",
+      tearFrom: item?.bag ? item.tear.target : undefined,
       hit: hit.index,
       startX: event.clientX,
       startY: event.clientY,
@@ -1144,10 +1383,32 @@ export class Stage {
         const tip = tipAngleFor(x);
         item.tip.target = tip;
         item.spine.target = p.dir === 1 ? tip * 0.55 : Math.PI - (Math.PI - tip) * 0.55;
+        if (p.dir) this.share?.pull(p.leaf, p.dir, tip);
       }
       return;
     }
     if (this.book) return;
+
+    // On a comic still in its bag, a pull downward tears the bag down the middle, following the pointer.
+    const item = this.items[this.index];
+    if (p.mode === "grab" && item?.bag && p.tearFrom !== undefined) {
+      const dy = p.y - p.startY;
+      if (dy > 8 && dy > Math.abs(p.x - p.startX)) {
+        p.mode = "tear";
+        item.tear.stiffness = 420;
+        item.tear.damping = 42;
+      }
+    }
+    if (p.mode === "tear" && item?.bag) {
+      const target = tearFromDrag(p.tearFrom ?? 0, p.y - p.startY, SHEET_H * this.pxPerUnit);
+      if (target > item.tear.target) {
+        item.tear.target = target;
+        item.tearLocal = true;
+        this.share?.tear(item.key, target);
+      }
+      this.dirty = true;
+      return;
+    }
 
     if (p.mode === "pan") {
       const max = Math.max(this.items.length - 1, 0);
@@ -1170,7 +1431,14 @@ export class Stage {
     const tap = moved < 6 && performance.now() - p.time < 450;
     const item = this.items[this.index];
 
+    // Let go of a tear: far enough along, it rips through; otherwise it stays as torn as it is.
+    if (p.mode === "tear") {
+      if (item?.bag && ripsThrough(item.tear.target)) this.breakSeal(item.key);
+      return;
+    }
+
     if (this.book) {
+      if (p.mode === "turn" && p.leaf !== undefined && p.dir) this.share?.pull(p.leaf, p.dir, null);
       const rect = this.canvas.getBoundingClientRect();
       if (tap) {
         const dir = p.x - rect.left > rect.width / 2 ? 1 : -1;
@@ -1380,7 +1648,12 @@ export class Stage {
     const n = this.items.length;
     const p = this.pointer;
     const dragging = p?.mode === "turn" && p.leaf === i;
-    if (!dragging) {
+    // Someone else pulling this page over: it follows their pull on every screen.
+    const remote = dragging ? null : this.pullOn(i);
+    if (remote) {
+      item.tip.target = remote.tip;
+      item.spine.target = remote.dir === 1 ? remote.tip * 0.55 : Math.PI - (Math.PI - remote.tip) * 0.55;
+    } else if (!dragging) {
       const rest = i < this.turnedCount ? Math.PI : 0;
       item.tip.target = rest;
       item.spine.target = rest;
@@ -1390,7 +1663,7 @@ export class Stage {
 
     const tip = Math.min(Math.max(item.tip.value, 0), Math.PI);
     const spine = Math.min(Math.max(item.spine.value, 0), Math.PI);
-    const turning = dragging || !item.tip.resting || !item.spine.resting;
+    const turning = dragging || !!remote || !item.tip.resting || !item.spine.resting;
     const GAP = 0.0035;
     const onLeft = (tip + spine) / 2 > Math.PI / 2;
     // Leaves in motion ride just above both stacks; resting ones lie in theirs.

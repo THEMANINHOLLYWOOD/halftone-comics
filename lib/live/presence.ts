@@ -47,7 +47,7 @@ export function joinPlace(place: Place, me: Me) {
   const same = wanted && wanted.place === place && wanted.me.session === me.session;
   wanted = { place, me };
   if (same && current) {
-    current.setHero(me.hero);
+    current.update(me);
     return;
   }
   connect();
