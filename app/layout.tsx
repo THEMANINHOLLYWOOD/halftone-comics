@@ -15,7 +15,8 @@ export const metadata: Metadata = {
   title: "Comics",
   appleWebApp: { capable: true, title: "Comics", statusBarStyle: "default" },
   description: BRAND.tagline,
-  // The link preview: the card (opengraph-image.tsx) and, where previews play video, Pianissimo being built by the hero cursors, on a loop.
+  // The link preview: the card (opengraph-image.tsx) and, where previews play video, one cursor pencilling, inking and painting the
+  // Pianissimo cover, on a loop (made by tools/share-video).
   openGraph: {
     title: "Comics",
     description: BRAND.tagline,

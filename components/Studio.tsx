@@ -15,6 +15,7 @@ import {
 } from "@/lib/client";
 import { getEra } from "@/lib/eras";
 import { isMade, isOpened, markOpened } from "@/lib/local";
+import { STORAGE_PAUSED } from "@/lib/outage";
 import { fightOutcome, heroBy, randomHero, tugRoll, type HeroId } from "@/lib/live/heroes";
 import { isSuitUpTap } from "@/lib/live/suit";
 import { joinPlace, usePresence } from "@/lib/live/presence";
@@ -697,7 +698,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       {loadError && comics === null && (
         <div className="absolute inset-0 grid place-items-center px-8 text-center">
           <div>
-            <p className="text-sm">The shelf could not be opened: {loadError}</p>
+            <p className="mx-auto max-w-md text-sm">{loadError === STORAGE_PAUSED ? loadError : `The shelf could not be opened: ${loadError}`}</p>
             <button type="button" onClick={() => void refreshLibrary()} className={`${quiet} mt-3 h-11 px-3 text-mute hover:text-ink`}>
               Try again
             </button>

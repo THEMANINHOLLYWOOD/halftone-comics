@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { requestPasscodeOk } from "./auth";
 import { NotFoundError } from "./library";
+import { explainFailure } from "./outage";
 
 export function fail(error: unknown, status = 500): NextResponse {
   if (error instanceof NotFoundError) {
     return NextResponse.json({ error: error.message }, { status: 404 });
   }
-  const message = error instanceof Error ? error.message : String(error);
-  return NextResponse.json({ error: message }, { status });
+  const said = explainFailure(error, status);
+  return NextResponse.json({ error: said.message }, { status: said.status });
 }
 
 /** A response to send back when the request may not remove comics, or null. */

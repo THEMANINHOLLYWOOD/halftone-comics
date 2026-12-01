@@ -57,3 +57,8 @@ node_modules/
 dist/
 * [2-9].*
 * [2-9]
+
+# python (tools/share-video)
+__pycache__/
+*.pyc
+/public/*.parts/

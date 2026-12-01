@@ -8,3 +8,5 @@ node_modules
 # Old personal classics, kept locally only; never deployed.
 archive
 .playwright-mcp
+# The share video's generator and its source art; only the finished video (in public) is served.
+tools
