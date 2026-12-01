@@ -28,8 +28,8 @@ interface Props {
   /** Marking up the current sheet: it lies flat and stops taking drags. */
   editing?: boolean;
   onReady?: (stage: Stage | null) => void;
-  /** Space taken by the header and footer, so the sheet sits between them. */
-  insets: { top: number; bottom: number };
+  /** Space taken by the header and footer (and a panel on the right), so the sheet sits between them. */
+  insets: { top: number; bottom: number; right?: number };
   onIndex(index: number, face: 0 | 1): void;
   onFace(index: number, face: 0 | 1): void;
   onSealBroken?(key: string, local: boolean): void;
@@ -94,8 +94,8 @@ export function StageCanvas({ sheets, turned, index, face, label, editing = fals
   }, [editing, supported]);
 
   useEffect(() => {
-    stage.current?.setInsets(insets.top, insets.bottom);
-  }, [insets.top, insets.bottom, supported]);
+    stage.current?.setInsets(insets.top, insets.bottom, insets.right ?? 0);
+  }, [insets.top, insets.bottom, insets.right, supported]);
 
   if (!supported) {
     return (

@@ -22,6 +22,7 @@ import { joinPlace, usePresence } from "@/lib/live/presence";
 import { Trailing } from "@/lib/live/throttle";
 import { newer, sameView, type View } from "@/lib/live/view";
 import { useSession } from "@/lib/session";
+import { onShelf } from "@/lib/shelf";
 import { comicPath, parseComicPath, shareComic } from "@/lib/share";
 import { dropComic, refreshLibrary, upsertComic, useLibrary } from "@/lib/store";
 import type { Mark } from "@/lib/marks";
@@ -31,12 +32,12 @@ import type { Comic } from "@/lib/types";
 import { AccountLine } from "./AccountLine";
 import { HeroLayer } from "./live/HeroLayer";
 import { PresenceStack } from "./live/PresenceStack";
-import { AdminModels } from "./AdminModels";
+import { Composer, type ComposerHandle } from "./Composer";
+import { EditPanel } from "./EditPanel";
 import { IconBack, IconClose, IconGrid, IconPlus } from "./icons";
-import { MakeTray, type MakeTrayHandle } from "./MakeTray";
 import { MarkLayer } from "./MarkLayer";
 import { PageViewer } from "./PageViewer";
-import { SheetControls, type MoreAction } from "./SheetControls";
+import { SheetControls } from "./SheetControls";
 import { StageCanvas } from "./StageCanvas";
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em]";
@@ -72,6 +73,10 @@ function sheetWidthNow(): SheetWidth {
   return css * Math.min(window.devicePixelRatio || 1, 2) > 700 ? 1280 : 640;
 }
 
+/** Wide enough for the editor to sit beside the comic instead of rising over it. */
+const DOCK_FROM = 900;
+const DOCK_WIDTH = 400;
+
 /** Live height of an element, for laying the stage out around it. */
 function useHeight<T extends HTMLElement>(): [(node: T | null) => void, number] {
   const [height, setHeight] = useState(0);
@@ -89,7 +94,7 @@ function useHeight<T extends HTMLElement>(): [(node: T | null) => void, number] 
 }
 
 export function Studio({ initialId }: { initialId?: string } = {}) {
-  const { comics, info, error: loadError } = useLibrary();
+  const { comics, info, error: loadError } = useLibrary(initialId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [shelfFace, setShelfFace] = useState<0 | 1>(0);
   const [readingId, setReadingId] = useState<string | null>(null);
@@ -108,7 +113,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const layout = useSyncExternalStore<BookLayout>(subscribeResize, () => bookLayoutFor(window.innerWidth, window.innerHeight), () => "spread");
   const [headerRef, headerHeight] = useHeight<HTMLElement>();
   const [footerRef, footerHeight] = useHeight<HTMLElement>();
-  const tray = useRef<MakeTrayHandle>(null);
+  const [panelRef, panelHeight] = useHeight<HTMLElement>();
+  const wide = useSyncExternalStore(subscribeResize, () => window.innerWidth >= DOCK_FROM, () => true);
+  const composer = useRef<ComposerHandle>(null);
   const stage = useRef<Stage | null>(null);
   const onStage = useCallback((made: Stage | null) => {
     stage.current = made;
@@ -134,15 +141,10 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     window.addEventListener("pointerdown", suitUp, { capture: true, once: true });
     return () => window.removeEventListener("pointerdown", suitUp, { capture: true });
   }, [suited]);
-  /** Changing the current page: a prompt, and marks drawn on it. */
+  /** The editor is open on the current page; marks drawn on the page point at what to change. */
   const [editing, setEditing] = useState(false);
-  /** The page an edit was started on: a change is only ever sent to that page. */
-  const [editTarget, setEditTarget] = useState<{ comicId: string; pageId: string } | null>(null);
-  const [editText, setEditText] = useState("");
   const [marks, setMarks] = useState<Mark[]>([]);
-  const [sending, setSending] = useState(false);
   const { admin } = useSession();
-  const [editModel, setEditModel] = useState<string[]>([]);
 
   useEffect(() => {
     if (!notice) return;
@@ -190,15 +192,25 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         : comic.pages.find((p) => p.kind === "back");
   // A single (front and back only) is flipped, not read.
   const readable = !!comic && comic.pages.some((p) => p.kind === "page");
-  const isSingleDone = !!comic && comic.collection === "new" && comic.status === "ready" && !readable && !!comic.canRedraw;
   const pageImage = page?.status === "ready" ? pageUrl(page, 1280) : undefined;
+  // Anyone can change a comic made here (it has its words saved); one still in its bag is opened first.
+  const bagged = !!comic && sealVersion >= 0 && comic.status === "ready" && !isOpened(comic.id) && !isMade(comic.id);
+  const canEdit = !!comic && !!page && comic.collection === "new" && !!comic.canRedraw && !bagged;
+  const editOpen = editing && canEdit;
+  // Marks belong to the page they were drawn on.
+  const pageKey = comic && page ? `${comic.id}:${page.id}` : "";
+  const [markedPage, setMarkedPage] = useState(pageKey);
+  if (markedPage !== pageKey) {
+    setMarkedPage(pageKey);
+    setMarks([]);
+  }
+  const dock = editOpen && wide ? DOCK_WIDTH : 0;
 
   const onIndex = useCallback(
     (i: number, f: 0 | 1) => {
       setRemoving(false);
-      // Moving to another page ends an edit: it belonged to the page it started on.
-      setEditing(false);
-      setEditTarget(null);
+      // On the shelf, moving on to another comic closes the editor; in a comic it follows the page.
+      if (!reading) setEditing(false);
       if (reading) {
         setLeaf(i);
         setLeafFace(f);
@@ -242,7 +254,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     else setShelfFace(shelfFace === 0 ? 1 : 0);
   };
 
-  const open = (target: Comic, push = true) => {
+  /** `closed`: leave it shut on its cover (the editor starts there) instead of swinging it open. */
+  const open = (target: Comic, push = true, closed = false) => {
     // Still in its bag: peel the seal first; the comic opens once it has slid out.
     if (stage.current?.isSealed(target.id)) {
       setOpenAfterSeal(target.id);
@@ -252,21 +265,19 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     }
     setIndexOpen(false);
     setRemoving(false);
-    setEditing(false);
-    setEditTarget(null);
+    setEditing(closed);
     setSelectedId(target.id);
     setReadingId(target.id);
     setLeaf(0);
     setLeafFace(0);
     // The cover swings open a beat after the book arrives.
-    window.setTimeout(() => setLeafFace((now) => (now === 0 ? 1 : now)), 650);
+    if (!closed) window.setTimeout(() => setLeafFace((now) => (now === 0 ? 1 : now)), 650);
     // Every open comic has its own address, so it can be copied and Back closes it.
     if (push && window.location.pathname !== comicPath(target.id)) window.history.pushState(null, "", comicPath(target.id));
   };
 
   const close = (push = true) => {
     setEditing(false);
-    setEditTarget(null);
     if (reading) setSelectedId(reading.id);
     setShelfFace(0);
     setReadingId(null);
@@ -317,9 +328,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   };
 
   // The latest of everything the window listeners below need.
-  const keys = useRef({ step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing, heroTap, tug });
+  const keys = useRef({ step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing: editOpen, heroTap, tug });
   useEffect(() => {
-    keys.current = { step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing, heroTap, tug };
+    keys.current = { step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing: editOpen, heroTap, tug };
   });
   useEffect(() => {
     stage.current?.setTapHandler(() => keys.current.heroTap());
@@ -378,12 +389,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const applyView = useCallback((next: View) => {
     const before = shared.current.last;
     shared.current.last = next;
-    // A different page ends an edit: it belonged to the page it started on.
-    if (!before || before.reading !== next.reading || before.leaf !== next.leaf || before.comic !== next.comic) {
-      setEditing(false);
-      setEditTarget(null);
-      setRemoving(false);
-    }
+    // Someone took everyone to another comic: an edit belonged to the one it started on. (Another page of the same comic: the editor follows.)
+    if (!before || before.reading !== next.reading || before.comic !== next.comic) setEditing(false);
+    if (!before || before.reading !== next.reading || before.leaf !== next.leaf || before.comic !== next.comic) setRemoving(false);
     if (next.reading) {
       setIndexOpen(false);
       // Opened in front of you: it is out of its bag here too.
@@ -414,11 +422,22 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     });
     const offPull = room.onRelay("pull", (m) => stage.current?.pullLeaf(m.s, m.leaf, m.dir, m.tip));
     const offTear = room.onRelay("tear", (m) => stage.current?.tearTo(m.key, m.p));
+    // Someone made, changed or removed a comic: look at it again, so it changes here as it does there.
+    const offComic = room.onRelay("comic", (m) => {
+      if (m.gone) return dropComic(m.id);
+      void api<{ comic: Comic }>(`/api/comics/${m.id}`)
+        .then((r) => {
+          // A comic left off the shelf only changes for those already looking at it; it is not put on anyone's shelf.
+          if (onShelf(r.comic.createdAt) || keys.current.comics?.some((c) => c.id === m.id)) upsertComic(r.comic);
+        })
+        .catch(() => undefined);
+    });
     return () => {
       offView();
       offHello();
       offPull();
       offTear();
+      offComic();
     };
   }, [room, applyView]);
 
@@ -486,39 +505,53 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 
   const stopEditing = () => {
     setEditing(false);
-    setEditTarget(null);
-    setEditText("");
     setMarks([]);
   };
 
-  const sendEdit = async () => {
-    if (!editTarget || !editText.trim() || sending) return;
-    setSending(true);
-    try {
-      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${editTarget.comicId}/pages/${editTarget.pageId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ prompt: editText.trim(), marks, artist: admin ? editModel[0] : undefined }),
-      });
-      upsertComic(fresh);
-      stopEditing();
-    } catch (error) {
-      setNotice((error as Error).message);
-    } finally {
-      setSending(false);
-    }
+  /** A comic changed here (a redraw, new words, pages added or removed): show it, and tell everyone else to look. */
+  const changed = (fresh: Comic) => {
+    upsertComic(fresh);
+    room?.relay("comic", { s: session, id: fresh.id });
   };
 
-  const startRedraw = async (kind: "page" | "missing") => {
-    if (!comic || (kind === "page" && !page)) return;
-    const url = kind === "page" ? `/api/comics/${comic.id}/pages/${page!.id}` : `/api/comics/${comic.id}/redraw`;
+  const startEditing = () => {
+    if (!comic) return;
+    // A book is edited open, so its pages can be stepped through; it starts shut, on its cover.
+    if (!reading && readable && shelfFace === 0) open(comic, true, true);
+    else setEditing(true);
+  };
+
+  const pickSide = (side: 0 | 1) => {
+    setSpreadSide(side);
+    stage.current?.setFocusSide(side);
+  };
+
+  /** In the editor, next and previous go a page at a time, even where two are open side by side. */
+  const canStepPage = (direction: 1 | -1): boolean => {
+    if (!reading) return false;
+    if (spreadPages && direction === 1 && spreadSide === 0 && spreadPages.left && spreadPages.right) return true;
+    if (spreadPages && direction === -1 && spreadSide === 1 && spreadPages.left && spreadPages.right) return true;
+    return canStep(direction);
+  };
+  const stepPage = (direction: 1 | -1) => {
+    if (!canStepPage(direction)) return;
+    if (spreadPages?.left && spreadPages.right && ((direction === 1 && spreadSide === 0) || (direction === -1 && spreadSide === 1))) {
+      pickSide(direction === 1 ? 1 : 0);
+      return;
+    }
+    step(direction);
+    pickSide(direction === 1 ? 0 : 1);
+  };
+
+  const drawMissing = async () => {
+    if (!comic) return;
     try {
-      const { comic: fresh } = await api<{ comic: Comic }>(url, {
+      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${comic.id}/redraw`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({}),
       });
-      upsertComic(fresh);
+      changed(fresh);
     } catch (error) {
       setNotice((error as Error).message);
     }
@@ -534,11 +567,12 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       setRemoving(false);
       setNotice(`“${comic.title}” was removed.`);
       dropComic(comic.id);
+      room?.relay("comic", { s: session, id: comic.id, gone: true });
     });
 
   const started = (fresh: Comic) => {
     setComposing(false);
-    upsertComic(fresh);
+    changed(fresh);
     open(fresh);
   };
 
@@ -572,7 +606,13 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [role=dialog]")) return;
       const k = keys.current;
-      if (k.editing) return;
+      // With the editor open, the keyboard only turns pages and closes it.
+      if (k.editing && event.key === "Escape") {
+        setEditing(false);
+        setMarks([]);
+        return;
+      }
+      if (k.editing && event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       const onButton = target?.tagName === "BUTTON" || target?.tagName === "A";
       switch (event.key) {
         case "ArrowRight":
@@ -601,7 +641,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           else if (k.reading) k.close();
           break;
         case "n":
-          tray.current?.pick();
+          event.preventDefault();
+          composer.current?.open();
           break;
         case "g":
           setIndexOpen((value) => !value);
@@ -615,20 +656,11 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const stageLabel = comic
     ? `${comic.title}, ${pageLabel(comic, page).toLowerCase()}. Drag to bend and flip the sheet.`
     : "Comic shelf";
-  const isNew = comic?.collection === "new";
   const busy = comic?.status === "generating";
   const canDrawMissing = !!comic?.canRedraw && !busy && comic.pages.some((p) => p.status === "failed");
-  const canRedraw = !!page && isNew && !!comic?.canRedraw && !busy;
   const saveHref = comic && page?.status === "ready" ? downloadUrl(comic, page) : undefined;
-  const more: MoreAction[] = [
-    ...(canDrawMissing
-      ? [{ label: "Draw missing pages", onClick: () => void startRedraw("missing") }]
-      : []),
-    ...(canRedraw
-      ? [{ label: "Redraw this page", onClick: () => void startRedraw("page") }]
-      : []),
-    ...(isNew && !busy ? [{ label: "Remove comic", tone: "accent" as const, onClick: () => setRemoving(true) }] : []),
-  ];
+  // The editor rises over the controls on a narrow screen, and sits beside them on a wide one.
+  const sheetUp = editOpen && !wide;
   const viewDetail = page?.status === "ready" ? (page.caption ?? "") : "";
 
   return (
@@ -639,9 +671,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         index={index}
         face={face}
         label={stageLabel}
-        editing={editing}
+        editing={editOpen}
         onReady={onStage}
-        insets={{ top: headerHeight, bottom: comic && !indexOpen ? footerHeight + 8 : 24 }}
+        insets={{ top: headerHeight, bottom: sheetUp ? panelHeight + 8 : comic && !indexOpen ? footerHeight + 8 : 24, right: dock }}
         onIndex={onIndex}
         onFace={onFace}
         onSealBroken={(key, local) => {
@@ -656,7 +688,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 
       <header
         ref={headerRef}
-        className="pointer-events-none absolute inset-x-0 top-0 z-25 flex items-center justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:pt-5"
+        style={{ right: dock }}
+        className="pointer-events-none absolute top-0 left-0 z-25 flex items-center justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:pt-5"
       >
         <div className="pointer-events-auto flex min-w-0 items-center">
           {reading && (
@@ -682,7 +715,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           )}
           <button
             type="button"
-            onClick={() => tray.current?.pick()}
+            onClick={() => composer.current?.open()}
             aria-label="Make a comic"
             title="Make a comic"
             className="grid h-11 w-11 place-items-center rounded-full bg-ink text-paper shadow-[0_6px_18px_-8px_rgb(0_0_0/0.6)] transition-transform hover:scale-105 active:scale-95"
@@ -708,7 +741,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       {comics !== null && visible.length === 0 && !reading && (
         <button
           type="button"
-          onClick={() => tray.current?.pick()}
+          onClick={() => composer.current?.open()}
           className="absolute inset-0 grid place-items-center px-8 text-center"
         >
           <span>
@@ -717,12 +750,12 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
               <br />
               be a comic
             </span>
-            <span className="mt-3 block text-[14px] text-mute">Drop a photo, a video or a link anywhere, or tap +.</span>
+            <span className="mt-3 block text-[14px] text-mute">Tap to start one: a title, a story, a photo. Any one is enough.</span>
           </span>
         </button>
       )}
 
-      {comic && !indexOpen && (
+      {comic && !indexOpen && !sheetUp && (
         <SheetControls
           ref={footerRef}
           comic={comic}
@@ -738,43 +771,20 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           saveHref={saveHref}
           onShare={share}
           shareGlow={glowId === comic.id}
-          more={more}
-          grow={isSingleDone && !editing ? () => tray.current?.extend(comic) : undefined}
-          onEdit={
-            canRedraw && page?.status === "ready"
-              ? () => {
-                  setEditTarget({ comicId: comic.id, pageId: page.id });
-                  setEditing(true);
-                }
-              : undefined
-          }
-          edit={
-            editing
-              ? {
-                  extra: admin ? <AdminModels value={editModel} onChange={setEditModel} multiple={false} /> : undefined,
-                  text: editText,
-                  marks: marks.length,
-                  sending,
-                  onText: setEditText,
-                  onUndo: () => setMarks((list) => list.slice(0, -1)),
-                  onSend: () => void sendEdit(),
-                  onCancel: stopEditing,
-                }
-              : null
-          }
+          onEdit={canEdit ? startEditing : undefined}
+          editing={editOpen}
+          onRetry={canDrawMissing ? () => void drawMissing() : undefined}
           removing={removing}
           onConfirmRemove={remove}
           onCancelRemove={() => setRemoving(false)}
+          right={dock}
           spread={
             spreadPages?.left && spreadPages.right
               ? {
                   left: pageLabel(comic, spreadPages.left),
                   right: pageLabel(comic, spreadPages.right),
                   side: spreadSide,
-                  onSide: (side) => {
-                    setSpreadSide(side);
-                    stage.current?.setFocusSide(side);
-                  },
+                  onSide: pickSide,
                 }
               : undefined
           }
@@ -784,8 +794,37 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         />
       )}
 
-      {editing && <MarkLayer getRect={sheetRect} marks={marks} onChange={setMarks} />}
-      {mounted && !editing && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} />}
+      {editOpen && comic && (
+        <EditPanel
+          ref={panelRef}
+          comic={comic}
+          page={page}
+          info={info}
+          admin={admin}
+          docked={wide}
+          marks={marks}
+          onUndoMark={() => setMarks((list) => list.slice(0, -1))}
+          onClearMarks={() => setMarks([])}
+          canPrev={canStepPage(-1)}
+          canNext={canStepPage(1)}
+          onPrev={() => stepPage(-1)}
+          onNext={() => stepPage(1)}
+          onClose={stopEditing}
+          onChanged={changed}
+          onRemoveComic={() => {
+            stopEditing();
+            setRemoving(true);
+          }}
+        />
+      )}
+      {sheetUp && notice && (
+        <p className="pointer-events-none fixed inset-x-0 top-[max(4.5rem,env(safe-area-inset-top))] z-30 mx-auto w-max max-w-[90vw] rounded-full bg-paper px-3 py-1.5 text-[12.5px] text-accent shadow ring-1 ring-line" role="status">
+          {notice}
+        </p>
+      )}
+
+      {editOpen && page?.status === "ready" && <MarkLayer getRect={sheetRect} marks={marks} onChange={setMarks} />}
+      {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} />}
 
       {indexOpen && !reading && (
         <div className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-stage px-4 pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.5rem)] pb-16 sm:px-7">
@@ -853,7 +892,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         />
       )}
 
-      <MakeTray ref={tray} open={composing} info={info} onOpen={() => setComposing(true)} onClose={() => setComposing(false)} onStarted={started} />
+      <Composer ref={composer} open={composing} info={info} onOpen={() => setComposing(true)} onClose={() => setComposing(false)} onStarted={started} />
     </main>
   );
 }

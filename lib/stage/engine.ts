@@ -512,7 +512,7 @@ export class Stage {
   private dirty = true;
   private disposed = false;
   private pxPerUnit = 1;
-  private insets = { top: 72, bottom: 150 };
+  private insets = { top: 72, bottom: 150, right: 0 };
   /** Phone-sized stage: smaller texture budget, wider sheet. */
   private small = false;
   private reducedMotion = false;
@@ -1155,9 +1155,9 @@ export class Stage {
    * Space taken by the page chrome (header above, captions and controls
    * below), in CSS pixels. The sheet is fitted into what is left.
    */
-  setInsets(top: number, bottom: number) {
-    if (top === this.insets.top && bottom === this.insets.bottom) return;
-    this.insets = { top, bottom };
+  setInsets(top: number, bottom: number, right = 0) {
+    if (top === this.insets.top && bottom === this.insets.bottom && right === this.insets.right) return;
+    this.insets = { top, bottom, right };
     this.resize();
   }
 
@@ -1174,7 +1174,9 @@ export class Stage {
     const byHeight = (band * 0.94) / SHEET_H;
     this.bookLayout = bookLayoutFor(width, height);
     const across = this.book && this.bookLayout === "spread" ? 2 * SHEET_W : SHEET_W;
-    const byWidth = (width * (this.book ? (this.bookLayout === "spread" ? 0.86 : 0.9) : this.small ? 0.8 : 0.62)) / across;
+    // A panel docked on the right (the editor) takes its width out of the room the sheet has.
+    const room = Math.max(width - this.insets.right, width * 0.3);
+    const byWidth = (room * (this.book ? (this.bookLayout === "spread" ? 0.86 : 0.9) : this.small ? 0.8 : 0.62)) / across;
     this.pxPerUnit = Math.min(byHeight, byWidth);
 
     const worldH = height / this.pxPerUnit;
@@ -1182,6 +1184,9 @@ export class Stage {
     this.camera.aspect = width / height;
     this.camera.position.set(0, centreY, worldH / (2 * Math.tan((FOV * Math.PI) / 360)));
     this.camera.lookAt(0, centreY, 0);
+    // The whole picture slides left by half the panel, so the sheet sits in the middle of what is left.
+    if (this.insets.right > 0) this.camera.setViewOffset(width, height, this.insets.right / 2, 0, width, height);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     // A phone turned mid-read: frame the same pages for the new layout.
     if (this.book && this.items.length) {

@@ -214,7 +214,7 @@ function youtubeUrl(url: URL): string | null {
 export type JobSource =
   | { kind: "text"; text: string }
   /** A photo, kept in the comic's private folder. */
-  | { kind: "image"; file: string; label: string }
+  | { kind: "image"; file: string; label: string; upload?: number }
   /** A file Gemini holds (or a YouTube link it can watch). */
   | { kind: "media"; type: "video" | "audio" | "document"; uri: string; mime?: string; label: string };
 
@@ -256,7 +256,7 @@ export function newIngest(uploads: UploadRef[], links: string[]): IngestState {
   };
 }
 
-const MAX_PHOTOS = 6;
+const MAX_PHOTOS = 12;
 /** How long to wait on Gemini processing a file before giving up on it. */
 const PROCESSING_LIMIT_MS = 15 * 60_000;
 
@@ -268,15 +268,19 @@ interface IngestContext {
   save(): Promise<void>;
 }
 
-async function addPhoto(ctx: IngestContext, source: Buffer | string, label: string) {
+/** `upload`: which of the maker's uploads this is, so a layout can point at it. */
+async function addPhoto(ctx: IngestContext, source: Buffer | string, name: string, upload?: number) {
   if (ctx.state.photos >= MAX_PHOTOS) {
-    ctx.state.notes.push(`${label}: skipped, only the first ${MAX_PHOTOS} photos are used.`);
+    ctx.state.notes.push(`${name}: skipped, only the first ${MAX_PHOTOS} photos are used.`);
     return;
   }
   ctx.state.photos += 1;
+  // Two photos with one name (IMG_0001.jpg, twice) still need telling apart.
+  const taken = ctx.state.sources.some((s) => s.kind === "image" && s.label === name);
+  const label = taken ? `${name} (photo ${ctx.state.photos})` : name;
   const file = privatePath(ctx.id, `refs/photo-${String(ctx.state.photos).padStart(2, "0")}.jpg`);
   await writeBytes(file, await toJpeg(source), "image/jpeg");
-  ctx.state.sources.push({ kind: "image", file, label });
+  ctx.state.sources.push(upload === undefined ? { kind: "image", file, label } : { kind: "image", file, label, upload });
 }
 
 async function sendToGemini(
@@ -295,7 +299,8 @@ async function sendToGemini(
 async function readFileItem(ctx: IngestContext, filePath: string, name: string, reported: string, origin: "upload" | "link") {
   const { mime, kind } = classify(name, reported);
   if (kind === "image") {
-    await addPhoto(ctx, filePath, name);
+    // Uploads are read first and in order, so the cursor is the upload's own number.
+    await addPhoto(ctx, filePath, name, origin === "upload" ? ctx.state.cursor : undefined);
   } else if (kind === "video" || kind === "audio" || kind === "document") {
     if (kind === "video") {
       const seconds = await videoDuration(filePath);

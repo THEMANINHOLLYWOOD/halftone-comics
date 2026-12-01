@@ -14,3 +14,10 @@ test("the line names the hero and what they are doing", () => {
   expect(buildStage("Inking the pages… 2 of 4 done", 2, 4).line).toMatch(/page 3/);
   expect(buildStage(undefined, 0, 4).line.length).toBeGreaterThan(0);
 });
+
+test("redrawing one sheet names that sheet, not a count", () => {
+  expect(buildStage("Drawing…", 2, 3, "page 1")).toMatchObject({ line: "Gale is redrawing page 1" });
+  expect(buildStage("Drawing the cover…", 2, 3, "the cover").line).toBe("Volt is redrawing the cover");
+  // The poster after a new cover still says so.
+  expect(buildStage("Painting the poster…", 3, 3, "the cover").line).toMatch(/poster/);
+});

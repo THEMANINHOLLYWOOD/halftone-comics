@@ -2,6 +2,7 @@
 // to the studio's API (with the passcode attached when one is set).
 
 import { getEra } from "./eras";
+import { pageNumber } from "./pages";
 import type { StageFace, StageSheet } from "./stage/types";
 import type { Comic, ComicPage } from "./types";
 
@@ -26,14 +27,15 @@ export function pageLabel(comic: Comic, page: ComicPage | undefined): string {
   if (page.kind === "cover") return "Cover";
   if (page.kind === "back") return "Back cover";
   const total = comic.pages.filter((p) => p.kind === "page").length;
-  return `Page ${Number(page.id.split("-")[1])} of ${total}`;
+  return `Page ${pageNumber(comic.pages, page.id)} of ${total}`;
 }
 
 function face(comic: Comic, page: ComicPage, width: SheetWidth): StageFace {
-  const src = page.status === "ready" ? pageUrl(page, width) : undefined;
+  // A page being drawn again keeps showing the drawing it has until the new one arrives.
+  const src = page.status !== "failed" ? pageUrl(page, width) : undefined;
   if (src) return { state: "ready", src };
   if (page.status === "failed") return { state: "failed", note: page.error };
-  const what = page.kind === "page" ? `Page ${Number(page.id.split("-")[1])}` : pageLabel(comic, page);
+  const what = page.kind === "page" ? `Page ${pageNumber(comic.pages, page.id)}` : pageLabel(comic, page);
   return { state: "pending", note: `${what} · pencils` };
 }
 

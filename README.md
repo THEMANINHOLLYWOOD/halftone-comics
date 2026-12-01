@@ -30,8 +30,8 @@ anyone can make and redraw), `COMIC_SECRET`, and the Blob store's connection.
 
 ## Artists (image models)
 
-Every comic is drawn by an artist you pick in the composer, and any sheet can be
-redrawn with a different one to compare (**More → Redraw with…**). The curated
+Every comic is drawn by one artist. The admin can pick it in the creator, and
+redraw any sheet with a different one from the editor, to compare. The curated
 list lives in `lib/artists.ts`; any other AI Gateway image model can be typed in
 by id. Each sheet records which model drew it.
 
@@ -40,6 +40,50 @@ by id. Each sheet records which model drew it.
 | `OPENAI_API_KEY` | OpenAI GPT Image models | your OpenAI account |
 | `GEMINI_API_KEY` | Google Nano Banana models, when the key's project has billing | Google |
 | Vercel AI Gateway | everything else (FLUX, Seedream, MiniMax, Grok, Recraft…), and a fallback | AI Gateway credits (most image models need paid credits) |
+
+## Making one
+
+**+** opens the creator. Nothing starts until **Make comic** is pressed.
+
+- A title and the story, at whatever length. Either one is enough, and so is a
+  single photo: with nothing else said, the book is a cover, four pages and a
+  back cover. (A video left to itself gets pages to fit its length.)
+- Photos, video, files and links. Drop them anywhere on the page.
+- **The book**: a board with one card per sheet. Drag a photo onto a card (or
+  tap the photo, then the card) to have that sheet drawn from it, and write
+  under a card what happens there. Add, remove and reorder pages. Sheets left
+  empty are the writer's to fill so the story flows.
+
+The board's rules are in `lib/compose.ts`; how a layout reaches the writer and
+the artist is in `lib/plan.ts`.
+
+## Changing one
+
+**Edit** on any comic made here opens the editor on the page in view. Anyone
+with the comic's link can use it, and everyone looking at the comic sees the
+change as it happens.
+
+- **Redraw**: a new take on the same page.
+- **Change the drawing**: say what should change; circle or tap the spot on the
+  page to point at it.
+- **Words**: every panel's balloons, caption, sound effect and what is drawn,
+  and on the cover the title and cover line. Changing words revises the page as
+  drawn (the art stays); adding or removing a panel draws the page afresh.
+- **Draw it from a photo**: build the page around up to three photos.
+- **Keep the story going**: add one to four pages at the end, from a note,
+  photos, or nothing at all.
+- **Remove this page**. Removing a whole comic still asks for the passcode.
+
+Edits are put into words for the artist in `lib/edits.ts`. Pages are numbered by
+their place in the book, never by their id (`lib/pages.ts`), so ids are never
+reused and a removed page's files cannot resurface under another page.
+
+## The shelf
+
+Clearing the shelf hides comics without deleting anything: `SHELF_STARTS` in
+`lib/shelf.ts` is the moment it was last cleared, and comics made before it are
+left off the shelf. Their records and drawings stay in storage and their own
+links (`/c/<id>`) still open them. Set it to `""` to put everything back.
 
 ## How a comic gets made
 
@@ -70,7 +114,9 @@ like scans of a real book from that time.
 | `lib/storage.ts` | Blob on Vercel, `library/` locally; same paths in both |
 | `comics/<id>/` (in storage) | One folder per comic: `comic.json` plus each sheet at 4 sizes |
 | `trash/` (in storage) | Records of comics you removed |
-| `lib/pipeline.ts` | Sources → script → stills → sheets |
+| `lib/pipeline.ts` | Sources → script → stills → sheets; edits, added and removed pages |
+| `components/Composer.tsx` | The creator: title, story, photos, the board |
+| `components/EditPanel.tsx` | The editor for one page of a finished comic |
 | `lib/gemini.ts` | The only file that talks to the model |
 | `lib/prompts.ts` | The writer's brief and the art direction |
 | `lib/stage/` | The WebGL stage: paper, bending, flipping |

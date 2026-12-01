@@ -27,8 +27,11 @@ export interface ComicPage {
   artist?: string;
   /** Draw it next time with this artist instead of the comic's own. */
   drawWith?: string;
-  /** A change someone asked for, with marks on the page (fractions) pointing at it. */
-  edit?: { prompt: string; marks: [number, number][][] };
+  /**
+   * A change someone asked for, with marks on the page (fractions) pointing at it.
+   * `fresh`: draw the page anew from its brief instead of revising the drawing.
+   */
+  edit?: { prompt: string; marks: [number, number][][]; fresh?: boolean };
 }
 
 export type SourceKind = "image" | "video" | "audio" | "document" | "text" | "link" | "file" | "import";
@@ -81,10 +84,12 @@ export interface ComicRef {
   /** Storage path, under the comic's private folder. */
   file: string;
   label: string;
-  /** likeness: who someone is. scene: what one moment looked like. */
-  role: "likeness" | "scene";
-  /** Script page (1-based) a scene still belongs to. */
+  /** likeness: who someone is. scene: what one moment looked like. placed: a photo the maker put on one sheet. */
+  role: "likeness" | "scene" | "placed";
+  /** Older stills only: the story page (1-based, as numbered when made) a scene belongs to. */
   page?: number;
+  /** The sheet this belongs to, by page id ("cover", "page-03", "back"). */
+  sheet?: string;
 }
 
 export type ComicStatus = "generating" | "ready" | "failed";
@@ -127,6 +132,18 @@ export interface Comic {
   script?: ComicScript;
   /** Set on listings: the comic has a saved script, so sheets can be drawn again. */
   canRedraw?: boolean;
+  /** The highest story page id ever used, so a removed page's id is never reused. */
+  pageSeq?: number;
+}
+
+/** What the maker said about one sheet when laying the book out. */
+export interface PagePlan {
+  /** The front cover, the back cover, or a story page by number (1-based). */
+  slot: "cover" | "back" | number;
+  /** What happens on it, in the maker's words. */
+  note?: string;
+  /** The photos that belong on it: indexes into the request's `uploads`. */
+  photos: number[];
 }
 
 /** A file the studio received, as the client hands it to /api/generate. */
@@ -149,6 +166,8 @@ export interface GenerateRequest {
   artist: string;
   uploads: UploadRef[];
   links: string[];
+  /** The layout, when the maker made one: which photos and what story go on which sheet. */
+  plan?: PagePlan[];
 }
 
 export interface StudioInfo {

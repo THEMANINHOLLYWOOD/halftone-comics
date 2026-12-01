@@ -19,7 +19,8 @@ export function pageRange(
     const max = Math.min(Math.max(fit, 4), 12);
     return { min: Math.max(3, max - 3), max };
   }
-  return { min: 3, max: 6 };
+  // Nothing else to go on: a short book, the same size every time.
+  return { min: 4, max: 4 };
 }
 
 export function scriptSystem(era: Era, range: { min: number; max: number }, hasVideo: boolean): string {
@@ -56,12 +57,15 @@ export function cleanTitle(raw: unknown): string | undefined {
   return tidy || undefined;
 }
 
-export function scriptRequest(prompt: string, notes: string[], title?: string): string {
+export function scriptRequest(prompt: string, notes: string[], title?: string, layout = ""): string {
   return [
     title ? `The title is fixed: "${title}". Use it exactly as \`title\`.\n` : "",
     prompt.trim()
       ? `What the person asked for:\n${prompt.trim()}`
-      : "The person gave no written direction: make the best comic you can out of the material above.",
+      : layout
+        ? "The person gave no written story: build one out of their layout below and the material above."
+        : "The person gave no written direction: make the best comic you can out of the material above. If there is nothing above but a title, invent the story that title promises.",
+    layout ? `\n${layout}` : "",
     notes.length ? `\nNotes about the material:\n- ${notes.join("\n- ")}` : "",
     "\nWrite the script now.",
   ].join("\n");
@@ -76,8 +80,10 @@ export function continuationRequest(script: ComicScript, prompt: string, notes: 
     `Its cover shows: ${script.cover.concept}`,
     so ? `The pages so far:\n${so}` : "It has no interior pages yet: it is a single, a cover and a back cover.",
     "",
-    "The person added the material above to turn it into a fuller book. Write the NEW interior pages that continue this same comic: same title, same characters (add new ones only if the material brings them), same world and tone, picking up where it left off and ending on a satisfying beat before the back cover.",
-    prompt.trim() ? `What the person asked for:\n${prompt.trim()}` : "",
+    "The person wants more of this book. Anything shown above is new material they added for it. Write the NEW interior pages that continue this same comic: same title, same characters (add new ones only if the story or the material brings them), same world and tone, picking up where it left off and ending on a satisfying beat before the back cover.",
+    prompt.trim()
+      ? `What the person asked for next:\n${prompt.trim()}`
+      : "The person gave no direction for these pages: carry the story on from where it stops, raise the stakes, and land a new payoff.",
     notes.length ? `Notes about the material:\n- ${notes.join("\n- ")}` : "",
     "\nWrite the new pages now.",
   ]
@@ -164,7 +170,7 @@ function cast(script: ComicScript): string {
   return script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n");
 }
 
-export function referenceNote(hasLikeness: boolean, hasScene: boolean, hasAnchor: boolean): string {
+export function referenceNote(hasLikeness: boolean, hasScene: boolean, hasAnchor: boolean, hasPlaced = false): string {
   const lines: string[] = [];
   if (hasAnchor) {
     lines.push(
@@ -181,7 +187,12 @@ export function referenceNote(hasLikeness: boolean, hasScene: boolean, hasAnchor
       "References labelled SCENE are stills of the real moments behind the panels. Use them for staging, setting, props and wardrobe.",
     );
   }
-  if (hasLikeness || hasScene) {
+  if (hasPlaced) {
+    lines.push(
+      "References labelled PLACED are photos the maker chose for this very sheet. Build the sheet around them: the people, place, objects and moment in them are what it shows, composed the way the photo is, redrawn completely in the comic's style.",
+    );
+  }
+  if (hasLikeness || hasScene || hasPlaced) {
     lines.push("Never paste, trace or collage a photograph into the art: everything is drawn.");
   }
   return lines.join(" ");

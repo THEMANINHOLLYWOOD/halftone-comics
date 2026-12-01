@@ -11,14 +11,16 @@ export interface BuildStage {
   line: string;
 }
 
-export function buildStage(progress: string | undefined, done: number, total: number): BuildStage {
+/** `redrawing`: the one sheet being drawn again ("page 2", "the cover"), when that is all that is going on. */
+export function buildStage(progress: string | undefined, done: number, total: number, redrawing?: string): BuildStage {
   const text = (progress ?? "").toLowerCase();
   const say = (hero: HeroId, what: string, step: number): BuildStage => ({ step, hero, line: `${heroBy(hero).name} is ${what}` });
   if (text.includes("reading")) return say("hex", "reading what you dropped in", 0);
   if (text.includes("writing")) return say("hex", "writing the script", 0);
   if (text.includes("stills")) return say("brick", "laying out panels from your video", 0);
-  if (text.includes("cover")) return say("volt", "pencilling the cover", 1);
   if (text.includes("poster")) return say("bloom", "painting the poster", 4);
+  if (redrawing) return text.includes("cover") ? say("volt", `redrawing ${redrawing}`, 1) : say("gale", `redrawing ${redrawing}`, 2);
+  if (text.includes("cover")) return say("volt", "pencilling the cover", 1);
   if (text.includes("inking") || text.includes("drawing")) {
     const page = Math.min(done + 1, Math.max(total, 1));
     // The line moves down the studio as the book fills: inks, then colours, then letters.

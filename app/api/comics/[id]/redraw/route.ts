@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: Context) {
     const artist = undefined as string | undefined;
     const { comic, token } = await redrawFailed(id, selfOrigin(request), artist);
     after(() => runJob(id, token));
-    return NextResponse.json({ comic });
+    return NextResponse.json({ comic: { ...comic, script: undefined, canRedraw: true } });
   } catch (error) {
     return fail(error, 400);
   }

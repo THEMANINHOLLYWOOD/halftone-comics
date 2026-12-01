@@ -128,3 +128,26 @@ export const IconUndo = (p: IconProps) => (
     <path d="M4.5 8.5H12a4 4 0 0 1 0 8H9" />
   </Icon>
 );
+
+/** Two arrows chasing each other: draw it again. */
+export const IconRedraw = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M15.5 8A6 6 0 0 0 4.8 6.2M4.5 12a6 6 0 0 0 10.7 1.8" />
+    <path d="M4.5 3.5v3h3M15.5 16.5v-3h-3" />
+  </Icon>
+);
+
+export const IconTrash = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4.5 6h11M8 6V4.5h4V6M6 6l.6 9.5h6.8L14 6" />
+  </Icon>
+);
+
+/** A photo: a frame, a sun and a hill. */
+export const IconPhoto = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />
+    <circle cx="7.6" cy="8.4" r="1.2" />
+    <path d="M4 14l3.6-3.4 2.6 2.2 2.4-2.6 3.4 3.6" />
+  </Icon>
+);

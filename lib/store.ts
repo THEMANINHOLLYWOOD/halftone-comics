@@ -4,7 +4,7 @@
 // read on load and on window focus; while a comic is being drawn, only that
 // comic is polled, which keeps storage reads low.
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { api } from "./client";
 import type { Comic, StudioInfo } from "./types";
 
@@ -23,6 +23,8 @@ const EMPTY: LibrarySnapshot = {
 const POLL_MS = 2500;
 
 let snapshot = EMPTY;
+/** A comic this visitor came for by its own link: shown here even if it is off the shelf. */
+let arrivedFor = "";
 let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 
@@ -62,7 +64,7 @@ async function pollGenerating() {
 
 export async function refreshLibrary(): Promise<void> {
   try {
-    const data = await api<{ comics: Comic[]; info: StudioInfo }>("/api/comics");
+    const data = await api<{ comics: Comic[]; info: StudioInfo }>(arrivedFor ? `/api/comics?also=${encodeURIComponent(arrivedFor)}` : "/api/comics");
     if (!same(data.comics, snapshot.comics) || !same(data.info, snapshot.info) || snapshot.error) {
       publish({ comics: data.comics, info: data.info, error: null });
     }
@@ -108,9 +110,17 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function useLibrary(): LibrarySnapshot {
+export function useLibrary(also = ""): LibrarySnapshot {
+  // Named before the first load, which happens when this hook first subscribes.
+  const listen = useCallback(
+    (listener: () => void) => {
+      if (also) arrivedFor = also;
+      return subscribe(listener);
+    },
+    [also],
+  );
   return useSyncExternalStore(
-    subscribe,
+    listen,
     () => snapshot,
     () => EMPTY,
   );

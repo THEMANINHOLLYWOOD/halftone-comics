@@ -52,10 +52,24 @@ import {
   scriptSystem,
   sharePrompt,
 } from "./prompts";
-import { marksSvg } from "./marks";
-import { ingest, newIngest, toJpeg, type IngestState, type JobSource } from "./sources";
+import { backChange, coverChange, pageChange, type CoverWords } from "./edits";
+import { marksSvg, type Mark } from "./marks";
+import { appendPages, highestPageId, pageNumber, withoutPage } from "./pages";
+import { PHOTOS_PER_SHEET, placedRefs, planBrief } from "./plan";
+import { classify, ingest, newIngest, toJpeg, type IngestState, type JobSource } from "./sources";
 import { downloadToTemp, readBytes, readJson, removePaths, uploadPath, writeBytes, writeJson } from "./storage";
-import type { Comic, ComicPage, ComicRef, ComicScript, GenerateRequest, ScriptCharacter, ScriptPage, UploadRef } from "./types";
+import type {
+  Comic,
+  ComicPage,
+  ComicRef,
+  ComicScript,
+  GenerateRequest,
+  PagePlan,
+  ScriptCharacter,
+  ScriptPage,
+  ScriptPanel,
+  UploadRef,
+} from "./types";
 import { grabFrame, hasFfmpeg } from "./video";
 
 type Step = "ingest" | "script" | "stills" | "draw" | "done";
@@ -68,7 +82,8 @@ interface Job {
   /** Where to reach this app to hand work on. */
   origin: string;
   step: Step;
-  request: { prompt: string; title?: string; era: string; pages: number; artist: string; single?: boolean };
+  /** `single`: older comics made as a cover and back only. `plan`: the maker's layout. */
+  request: { prompt: string; title?: string; era: string; pages: number; artist: string; single?: boolean; plan?: PagePlan[] };
   ingest: IngestState;
   refs: ComicRef[];
   /** Set when adding pages to a finished comic: how many story pages it already had. */
@@ -107,34 +122,12 @@ const setProgress = (id: string, line: string) =>
 
 // ---- starting ------------------------------------------------------------
 
-/** One photo and nothing else: a front and back cover, ready fast, that can grow into a book later. */
-export function isSingle(request: GenerateRequest): boolean {
-  return (
-    request.uploads.length === 1 &&
-    request.uploads[0].mime.startsWith("image/") &&
-    !request.prompt.trim() &&
-    request.links.length === 0 &&
-    request.pages === 0
-  );
-}
-
-/** New story pages, numbered on from the last one, placed before the back cover. */
-export function appendPages(pages: ComicPage[], summaries: string[]): ComicPage[] {
-  const story = pages.filter((p) => p.kind === "page");
-  const last = story.reduce((n, p) => Math.max(n, Number(p.id.split("-")[1]) || 0), 0);
-  const fresh = summaries.map(
-    (summary, i): ComicPage => ({ id: `page-${pad(last + i + 1)}`, kind: "page", status: "pending", caption: summary }),
-  );
-  const back = pages.findIndex((p) => p.kind === "back");
-  return back < 0 ? [...pages, ...fresh] : [...pages.slice(0, back), ...fresh, ...pages.slice(back)];
-}
-
 export async function startComic(request: GenerateRequest, origin: string): Promise<{ comic: Comic; token: string }> {
   const era = getEra(request.era);
-  const single = isSingle(request);
   const seed = request.title ?? (request.prompt.trim().split(/\s+/).slice(0, 6).join(" ") || "new comic");
   const id = await uniqueComicId(seed);
-  const planned = single ? 0 : request.pages > 0 ? request.pages : 4;
+  // However little is handed over, it is a book: four pages unless more or fewer were laid out.
+  const planned = request.pages > 0 ? request.pages : 4;
 
   const comic = await createComic({
     id,
@@ -165,7 +158,7 @@ export async function startComic(request: GenerateRequest, origin: string): Prom
     heartbeat: Date.now(),
     origin,
     step: "ingest",
-    request: { prompt: request.prompt, title: request.title, era: era.id, pages: request.pages, artist: request.artist, single },
+    request: { prompt: request.prompt, title: request.title, era: era.id, pages: request.pages, artist: request.artist, plan: request.plan },
     ingest: newIngest(request.uploads, request.links),
     refs: [],
   });
@@ -179,6 +172,10 @@ async function restartDrawing(
   pick: (page: ComicPage) => boolean,
   artist?: string,
   change?: ComicPage["edit"],
+  /** Changes to the comic's own record (its words), made in the same breath. */
+  rewrite?: (comic: Comic) => void,
+  /** New references to draw from. */
+  refs: ComicRef[] = [],
 ): Promise<{ comic: Comic; token: string }> {
   const job = await readJob(id);
   if (!job) throw new Error("This comic has no saved job to draw from.");
@@ -186,6 +183,7 @@ async function restartDrawing(
 
   const comic = await updateComic(id, (c) => {
     if (!c.script) throw new Error("This comic has no script to draw from.");
+    rewrite?.(c);
     for (const page of c.pages) {
       // A new cover means a new poster to match it.
       if (pick(page) && page.kind === "cover") c.share = { ...c.share, status: "pending", attempts: 0, error: undefined };
@@ -205,17 +203,150 @@ async function restartDrawing(
   job.token = randomUUID();
   job.origin = origin;
   job.step = "draw";
+  job.refs.push(...refs);
   await saveJob(id, job);
   return { comic, token: job.token };
 }
 
-export async function redrawPage(id: string, pageId: string, origin: string, artist?: string, change?: ComicPage["edit"]) {
+/** Everything someone can change about one sheet in a single go. Nothing set: draw it again as it is. */
+export interface PageEdit {
+  /** What should change, in their words, with marks on the page pointing at it. */
+  prompt?: string;
+  marks?: Mark[];
+  /** Admin only: the model to draw it with. */
+  artist?: string;
+  /** A story page's panels, reworded. */
+  panels?: ScriptPanel[];
+  /** The front cover's words. */
+  cover?: Partial<CoverWords>;
+  /** What the back cover shows. */
+  back?: string;
+  /** Photos to build the sheet around. */
+  uploads?: UploadRef[];
+}
+
+/** Keep photos someone chose for one sheet where the artist can be handed them. */
+async function placePhotos(id: string, pageId: string, uploads: UploadRef[]): Promise<ComicRef[]> {
+  const refs: ComicRef[] = [];
+  const stamp = Date.now().toString(36);
+  for (const [i, upload] of uploads.slice(0, PHOTOS_PER_SHEET).entries()) {
+    if (classify(upload.name, upload.mime).kind !== "image") throw new Error("Only photos can be put on a page.");
+    const temp = await downloadToTemp(upload.ref, upload.name);
+    try {
+      const file = privatePath(id, `refs/placed-${pageId}-${stamp}-${i + 1}.jpg`);
+      await writeBytes(file, await toJpeg(temp), "image/jpeg");
+      refs.push({ file, label: upload.name, role: "placed", sheet: pageId });
+    } finally {
+      await (await import("node:fs/promises")).rm(temp, { force: true });
+    }
+  }
+  // The copies are kept; the uploads themselves have done their job.
+  await removePaths(uploads.map((u) => uploadPath(u.ref)).map((p) => (p.endsWith("/file") ? p.slice(0, -"/file".length) : p))).catch(() => undefined);
+  return refs;
+}
+
+/**
+ * Change one sheet and draw it again. New words are written into the script
+ * first. If only words (or one thing pointed at) changed, the page as drawn is
+ * revised, so the art stays; new panels or a new photo mean drawing it afresh.
+ */
+export async function editPage(id: string, pageId: string, origin: string, edit: PageEdit = {}) {
   const comic = await getComic(id);
   if (comic.collection !== "new") throw new Error("This comic cannot be redrawn.");
   const page = comic.pages.find((p) => p.id === pageId);
   if (!page) throw new Error("Unknown page.");
-  // A change is made to the page as it is; with nothing drawn yet it is a plain redraw with a note.
-  return restartDrawing(id, origin, (p) => p.id === pageId, artist, change);
+  const script = comic.script;
+  if (!script) throw new Error("This comic has no script to draw from.");
+  if (await isActive(id)) throw new Error("This comic is still being drawn.");
+
+  let fresh = false;
+  const said: string[] = [];
+  let rewrite: ((c: Comic) => void) | undefined;
+
+  if (page.kind === "page" && edit.panels) {
+    const index = pageNumber(comic.pages, pageId) - 1;
+    const before = script.pages[index];
+    if (!before) throw new Error("This page has no script to change.");
+    const after: ScriptPage = { ...before, panels: edit.panels };
+    const change = pageChange(before, after);
+    fresh = change.fresh;
+    if (change.text) said.push(change.text);
+    if (change.fresh || change.text) {
+      rewrite = (c) => {
+        if (c.script?.pages[index]) c.script.pages[index] = after;
+      };
+    }
+  } else if (page.kind === "cover" && edit.cover) {
+    const before: CoverWords = { title: script.title, blurb: script.cover.blurb, concept: script.cover.concept };
+    const after: CoverWords = {
+      title: edit.cover.title?.trim() || before.title,
+      blurb: edit.cover.blurb ?? before.blurb,
+      concept: edit.cover.concept?.trim() || before.concept,
+    };
+    const text = coverChange(before, after);
+    if (text) {
+      said.push(text);
+      rewrite = (c) => {
+        if (!c.script) return;
+        c.title = after.title;
+        c.script.title = after.title;
+        c.script.cover = { concept: after.concept, blurb: after.blurb };
+      };
+    }
+  } else if (page.kind === "back" && edit.back?.trim()) {
+    const after = edit.back.trim();
+    const text = backChange(script.back.concept, after);
+    if (text) {
+      said.push(text);
+      rewrite = (c) => {
+        if (c.script) c.script.back = { concept: after };
+      };
+    }
+  }
+
+  const placed = edit.uploads?.length ? await placePhotos(id, pageId, edit.uploads) : [];
+  if (placed.length) fresh = true;
+
+  const note = edit.prompt?.trim() ?? "";
+  // Drawn afresh, the new words are already in the page's brief: only their own note needs adding.
+  const change: ComicPage["edit"] = fresh
+    ? note
+      ? { prompt: note, marks: [], fresh: true }
+      : undefined
+    : said.length || note
+      ? { prompt: [...said, note].filter(Boolean).join(" "), marks: note ? (edit.marks ?? []) : [] }
+      : undefined;
+  return restartDrawing(id, origin, (p) => p.id === pageId, edit.artist, change, rewrite, placed);
+}
+
+/** Take one story page out of a finished comic, with its script and its files. */
+export async function removePage(id: string, pageId: string): Promise<Comic> {
+  const comic = await getComic(id);
+  if (comic.collection !== "new" || !comic.script) throw new Error("This comic cannot be changed.");
+  if (await isActive(id)) throw new Error("This comic is still being drawn.");
+  let gone: ComicPage | undefined;
+  const updated = await updateComic(id, (c) => {
+    const out = c.script ? withoutPage(c.pages, c.script, pageId) : null;
+    if (!out) throw new Error("Only story pages can be removed.");
+    // Its id stays used up, so nothing drawn later can land on its old addresses.
+    c.pageSeq = Math.max(c.pageSeq ?? 0, highestPageId(c.pages));
+    c.pages = out.pages;
+    c.script = out.script;
+    gone = out.removed;
+  });
+  const job = await readJob(id);
+  if (job) {
+    job.refs = job.refs.filter((ref) => !refOf(ref, pageId) || ref.role === "likeness");
+    await saveJob(id, job);
+  }
+  if (gone?.rev) await removePaths(sheetFiles(id, pageId, gone.rev)).catch(() => undefined);
+  return updated;
+}
+
+/** Does this reference belong to this sheet? Older stills name their page by number instead. */
+function refOf(ref: ComicRef, pageId: string): boolean {
+  if (ref.sheet) return ref.sheet === pageId;
+  return ref.page !== undefined && ref.page === (Number(pageId.split("-")[1]) || 0);
 }
 
 export async function redrawFailed(id: string, origin: string, artist?: string) {
@@ -360,7 +491,9 @@ async function stepIngest(id: string, job: Job, deadline: number) {
     await saveJob(id, job);
     return;
   }
-  if (!job.request.prompt.trim() && job.ingest.sources.length === 0) {
+  // A new comic needs something to be about; more pages of an old one can simply carry on.
+  const nothing = !job.request.prompt.trim() && !job.request.title && !job.request.plan?.length && job.ingest.sources.length === 0;
+  if (nothing && job.extendFrom === undefined) {
     throw new Error(job.ingest.notes[0] ?? "There was nothing to work from. Add a prompt, a photo, a video or a link.");
   }
   job.step = "script";
@@ -415,9 +548,13 @@ async function stepScript(id: string, job: Job, deadline: number) {
   const range = pageRange(job.request.pages, job.ingest.seconds, job.request.single);
   await setProgress(id, hasVideo ? "Writing the script from the video…" : "Writing the script…");
 
+  const photos = job.ingest.sources.filter((s): s is Extract<JobSource, { kind: "image" }> => s.kind === "image");
+  const plan = job.request.plan ?? [];
+  const layout = planBrief(plan, (upload) => photos.find((p) => p.upload === upload)?.label);
+
   const script = tidyScript(
     await generateJson<ComicScript>({
-      parts: [...(await sourceParts(job.ingest.sources)), text(scriptRequest(job.request.prompt, job.ingest.notes, job.request.title))],
+      parts: [...(await sourceParts(job.ingest.sources)), text(scriptRequest(job.request.prompt, job.ingest.notes, job.request.title, layout))],
       system: scriptSystem(era, range, hasVideo),
       schema: scriptSchema(range, hasVideo),
       deadline,
@@ -428,10 +565,11 @@ async function stepScript(id: string, job: Job, deadline: number) {
   // A title the maker typed wins over the one the writer picked, letter for letter.
   if (job.request.title) script.title = job.request.title;
 
-  job.refs = job.ingest.sources
-    .filter((s): s is Extract<JobSource, { kind: "image" }> => s.kind === "image")
-    .slice(0, 4)
-    .map((s) => ({ file: s.file, label: s.label, role: "likeness" }));
+  // Every photo says who people are; one placed on a sheet is also what that sheet is drawn from.
+  job.refs = [
+    ...photos.slice(0, 4).map((s): ComicRef => ({ file: s.file, label: s.label, role: "likeness" })),
+    ...placedRefs(plan, photos),
+  ];
 
   await updateComic(id, (c) => {
     c.title = script.title;
@@ -483,12 +621,13 @@ async function stepMorePages(id: string, job: Job, deadline: number) {
   const photos = job.ingest.sources
     .filter((s): s is Extract<JobSource, { kind: "image" }> => s.kind === "image")
     .map((s): ComicRef => ({ file: s.file, label: s.label, role: "likeness" }));
-  job.refs = [...photos, ...job.refs].slice(0, 8);
+  // The newest photos lead; stills and placed photos stay with their sheets.
+  job.refs = [...[...photos, ...job.refs.filter((r) => r.role === "likeness")].slice(0, 6), ...job.refs.filter((r) => r.role !== "likeness")];
 
   await updateComic(id, (c) => {
     if (!c.script) return;
     c.script = { ...c.script, pages: [...c.script.pages, ...added], characters: [...c.script.characters, ...newcomers] };
-    c.pages = appendPages(c.pages, added.map((p) => p.summary));
+    c.pages = appendPages(c.pages, added.map((p) => p.summary), c.pageSeq);
     c.sources = [...(c.sources ?? []), ...job.ingest.shown];
   });
   job.step = job.ingest.videos.length === 1 && (await hasFfmpeg()) ? "stills" : "draw";
@@ -523,6 +662,7 @@ export async function extendComic(
       prompt: request.prompt,
       pages: request.pages,
       single: false,
+      plan: undefined,
     },
     ingest: newIngest(request.uploads, request.links),
     refs: old?.refs ?? [],
@@ -558,8 +698,10 @@ async function stepStills(id: string, job: Job) {
       ref: { file: privatePath(id, `refs/cast-${pad(cast)}.jpg`), label: character.name, role: "likeness" },
     });
   }
+  const story = comic.pages.filter((p) => p.kind === "page");
   for (const [index, page] of script.pages.entries()) {
-    if (index < from) continue;
+    const sheet = story[index]?.id;
+    if (index < from || !sheet) continue;
     const stamps = page.panels.map((p) => p.timestamp).filter((t): t is number => typeof t === "number");
     // First, middle and last moment of the page: enough to stage it, cheap to send.
     const picks = [...new Set([stamps[0], stamps[Math.floor(stamps.length / 2)], stamps[stamps.length - 1]])].filter(
@@ -569,10 +711,11 @@ async function stepStills(id: string, job: Job) {
       wanted.push({
         seconds,
         ref: {
-          file: privatePath(id, `refs/scene-p${pad(index + 1)}-${n + 1}.jpg`),
+          // Named for the sheet, whose id is never reused.
+          file: privatePath(id, `refs/scene-${sheet}-${n + 1}.jpg`),
           label: `page ${index + 1}, ${Math.round(seconds)}s into the video`,
           role: "scene",
-          page: index + 1,
+          sheet,
         },
       });
     }
@@ -677,7 +820,9 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
   const page = comic.pages.find((p) => p.id === pageId);
   if (!script || !page) throw new Error("This comic has no script to draw from.");
   const era = getEra(comic.era);
-  const number = page.kind === "page" ? Number(pageId.split("-")[1]) : 0;
+  const number = pageNumber(comic.pages, pageId);
+  const words = page.kind === "page" ? script.pages[number - 1] : undefined;
+  if (page.kind === "page" && !words) throw new Error("This page has no script to draw from.");
   const artist = getArtist(page.drawWith ?? comic.artist ?? DEFAULT_ARTIST);
 
   const refs: Reference[] = [];
@@ -702,15 +847,23 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
     }
   }
 
+  // Photos the maker put on this sheet come next: the newest few.
+  const placed = job.refs.filter((r) => r.role === "placed" && r.sheet === pageId).slice(-PHOTOS_PER_SHEET);
+  let hasPlaced = false;
+  for (const ref of placed) {
+    if (await attach(`PLACED — the maker's photo for this sheet: ${ref.label}`, ref.file)) hasPlaced = true;
+  }
+
   let hasLikeness = false;
-  for (const ref of job.refs.filter((r) => r.role === "likeness").slice(0, 4)) {
+  const others = job.refs.filter((r) => r.role === "likeness" && !placed.some((p) => p.file === r.file));
+  for (const ref of others.slice(0, 4)) {
     if (await attach(`LIKENESS — ${ref.label}`, ref.file)) hasLikeness = true;
   }
 
   const scenes = job.refs.filter((r) => r.role === "scene");
   const wanted =
     page.kind === "page"
-      ? scenes.filter((r) => r.page === number).slice(0, 3)
+      ? scenes.filter((r) => refOf(r, pageId)).slice(0, 3)
       : // Cover and back get a couple of moments from across the book for setting.
         [scenes[0], scenes[Math.floor(scenes.length / 2)]].filter((r, i, all) => r && all.indexOf(r) === i);
   let hasScene = false;
@@ -718,23 +871,24 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
     if (await attach(`SCENE — ${ref.label}`, ref.file)) hasScene = true;
   }
 
-  // Artists that take fewer references get the most important ones: cover, then people, then scenes.
+  // Artists that take fewer references get the most important ones: cover, the maker's photos, people, then scenes.
   const kept = refs.slice(0, artist.refs);
   const note = referenceNote(
     hasLikeness && kept.some((r) => r.label.startsWith("LIKENESS")),
     hasScene && kept.some((r) => r.label.startsWith("SCENE")),
     hasAnchor && kept.some((r) => r.label.startsWith("COVER")),
+    hasPlaced && kept.some((r) => r.label.startsWith("PLACED")),
   );
   const base =
     page.kind === "cover"
       ? coverPrompt(script, era, comic.issue ?? 1, note)
       : page.kind === "back"
         ? backPrompt(script, era, note)
-        : pagePrompt(script, script.pages[number - 1], number, era, note);
+        : pagePrompt(script, words!, number, era, note);
 
   // A requested change starts from the page as drawn, with the marks laid over a copy of it.
   let prompt = base;
-  if (page.edit && page.urls) {
+  if (page.edit && page.urls && !page.edit.fresh) {
     const current = await fetchSheet(page.urls.w1280);
     if (current) {
       const jpeg = await toJpeg(current, 1024);
@@ -743,7 +897,7 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
       kept.splice(0, kept.length, ...[...edits, ...kept].slice(0, artist.refs));
       prompt = editPrompt(base, page.edit.prompt, page.edit.marks.length > 0);
     }
-  } else if (page.edit) {
+  } else if (page.edit?.prompt) {
     prompt = `${base}\n\nAlso: ${page.edit.prompt}`;
   }
 

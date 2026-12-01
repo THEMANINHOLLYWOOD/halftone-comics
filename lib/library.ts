@@ -17,6 +17,7 @@ import {
   WriteConflictError,
 } from "./storage";
 import { COMIC_ID } from "./share";
+import { shelfEntries } from "./shelf";
 import type { Comic, ComicPage, PageUrls } from "./types";
 
 const ID_RE = COMIC_ID;
@@ -83,19 +84,23 @@ async function readStored(id: string): Promise<Comic | null> {
 
 // Every shelf visit would otherwise read every manifest; a few seconds of
 // reuse within one server instance keeps that cheap without going stale.
-let shelfMemo: { at: number; comics: Comic[] } | null = null;
+let shelfMemo: { at: number; also: string; comics: Comic[] } | null = null;
 const SHELF_MEMO_MS = 4000;
 
-/** Every comic, newest first. */
-export async function listComics(): Promise<Comic[]> {
-  if (shelfMemo && Date.now() - shelfMemo.at < SHELF_MEMO_MS) return shelfMemo.comics;
+/**
+ * The comics on the shelf, newest first. `also` names one more to include: a
+ * comic left off the shelf that someone came to by its own link. Comics off
+ * the shelf are not read at all.
+ */
+export async function listComics(also = ""): Promise<Comic[]> {
+  if (shelfMemo && shelfMemo.also === also && Date.now() - shelfMemo.at < SHELF_MEMO_MS) return shelfMemo.comics;
   const { data } = await readIndex();
-  const made = (await Promise.all(data.map((entry) => readStored(entry.id)))).filter(
+  const made = (await Promise.all(shelfEntries(data, also).map((entry) => readStored(entry.id)))).filter(
     (c): c is Comic => c !== null,
   );
   made.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const comics = made;
-  shelfMemo = { at: Date.now(), comics };
+  shelfMemo = { at: Date.now(), also, comics };
   return comics;
 }
 

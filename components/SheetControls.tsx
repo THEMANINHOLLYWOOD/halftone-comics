@@ -1,17 +1,11 @@
 "use client";
 
-import { useState, type Ref } from "react";
+import type { Ref } from "react";
 import { pageLabel } from "@/lib/client";
 import { getEra } from "@/lib/eras";
 import type { Comic, ComicPage } from "@/lib/types";
 import { BuildLine } from "./live/BuildLine";
-import { IconClose, IconEdit, IconFlip, IconMore, IconNext, IconPrev, IconSave, IconSend, IconShare, IconUndo, IconView } from "./icons";
-
-export interface MoreAction {
-  label: string;
-  onClick(): void;
-  tone?: "accent";
-}
+import { IconEdit, IconFlip, IconNext, IconPrev, IconSave, IconShare, IconView } from "./icons";
 
 interface Props {
   ref?: Ref<HTMLElement>;
@@ -29,27 +23,19 @@ interface Props {
   onShare(): void;
   /** Draw the eye to Share: the visitor's own comic just finished. */
   shareGlow: boolean;
-  more: MoreAction[];
   /** Reading a two-page spread: which open page the actions are for. */
   spread?: { left: string; right: string; side: 0 | 1; onSide(side: 0 | 1): void };
-  /** A finished single: offer to add photos and turn it into a book. */
-  grow?: () => void;
-  /** Change this page: the icons give way to a prompt bar. */
+  /** Open the editor on this page: redraw it, change its words, add pages. */
   onEdit?: () => void;
-  edit: null | {
-    /** Admin only: model chips shown above the bar. */
-    extra?: React.ReactNode;
-    text: string;
-    marks: number;
-    sending: boolean;
-    onText(text: string): void;
-    onUndo(): void;
-    onSend(): void;
-    onCancel(): void;
-  };
+  /** The editor is open (beside the comic): the page actions are in it. */
+  editing: boolean;
+  /** Some sheets failed: draw them again. */
+  onRetry?: () => void;
   removing: boolean;
   onConfirmRemove(): void;
   onCancelRemove(): void;
+  /** Space on the right taken by a docked panel, so everything stays centred under the comic. */
+  right?: number;
   /** The tick scrubber: one entry per sheet (or per comic on the shelf). */
   ticks: string[];
   current: number;
@@ -61,15 +47,15 @@ const icon =
   "grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-ink/5 disabled:pointer-events-none disabled:opacity-25";
 
 export function SheetControls({ ref, ...props }: Props) {
-  const { comic, page, reading, notice, more } = props;
-  const [moreOpen, setMoreOpen] = useState(false);
+  const { comic, page, reading, notice } = props;
   const era = getEra(comic.era);
   const busy = comic.status === "generating";
 
   return (
     <footer
       ref={ref}
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-1.5 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center sm:gap-2 sm:px-6 sm:pb-5"
+      style={{ right: props.right ?? 0 }}
+      className="pointer-events-none absolute bottom-0 left-0 z-10 flex flex-col items-center gap-1.5 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center sm:gap-2 sm:px-6 sm:pb-5"
     >
       {notice && (
         <p className="pointer-events-auto max-w-md text-[12.5px] text-accent" role="status">
@@ -115,62 +101,17 @@ export function SheetControls({ ref, ...props }: Props) {
         </p>
       )}
 
-      {props.grow && !props.removing && (
+      {props.onRetry && !props.removing && (
         <button
           type="button"
-          onClick={props.grow}
+          onClick={props.onRetry}
           className="pointer-events-auto flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13px] text-paper shadow-[0_8px_20px_-10px_rgb(0_0_0/0.6)] transition-transform hover:scale-[1.03] active:scale-95"
         >
-          <span className="font-display text-[15px] leading-none tracking-wide">+</span>
-          Add photos to make it a book
+          Draw the missing pages
         </button>
       )}
 
-      {props.edit?.extra && <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-paper/95 px-3 py-2 ring-1 ring-line">{props.edit.extra}</div>}
-      {props.edit ? (
-        <form
-          className="edit-bar pointer-events-auto flex w-full max-w-xl items-center gap-1.5 rounded-full bg-paper p-1.5 shadow-[0_14px_40px_-18px_rgb(0_0_0/0.5)] ring-1 ring-line"
-          onSubmit={(event) => {
-            event.preventDefault();
-            props.edit?.onSend();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") props.edit?.onCancel();
-            event.stopPropagation();
-          }}
-        >
-          <button type="button" onClick={props.edit.onCancel} aria-label="Stop editing" title="Stop editing" className={icon}>
-            <IconClose size={18} />
-          </button>
-          <input
-            autoFocus
-            value={props.edit.text}
-            onChange={(event) => props.edit?.onText(event.target.value)}
-            placeholder={props.edit.marks ? "What should change there?" : "What should change?"}
-            aria-label="What should change"
-            maxLength={1000}
-            data-keep-paste
-            className="h-11 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-mute sm:text-[15px]"
-          />
-          {props.edit.marks > 0 && (
-            <button type="button" onClick={props.edit.onUndo} aria-label="Undo the last mark" title="Undo the last mark" className={`${icon} relative`}>
-              <IconUndo size={18} />
-              <span className="absolute top-1.5 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[9px] text-paper">
-                {props.edit.marks}
-              </span>
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={!props.edit.text.trim() || props.edit.sending}
-            aria-label="Redraw with this change"
-            title="Redraw with this change"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-paper transition-opacity disabled:opacity-30"
-          >
-            <IconSend size={18} />
-          </button>
-        </form>
-      ) : props.removing ? (
+      {props.removing ? (
         <div className="pointer-events-auto flex items-center justify-center gap-2 py-1.5">
           <span className={`${quiet} px-2 text-ink`}>Remove this comic?</span>
           <button
@@ -204,11 +145,6 @@ export function SheetControls({ ref, ...props }: Props) {
               <IconSave />
             </a>
           )}
-          {props.onEdit && (
-            <button type="button" onClick={props.onEdit} aria-label="Change this page" title="Change this page" className={icon}>
-              <IconEdit />
-            </button>
-          )}
           {!busy && comic.status !== "failed" && (
             <button
               type="button"
@@ -220,39 +156,16 @@ export function SheetControls({ ref, ...props }: Props) {
               <IconShare />
             </button>
           )}
-          {more.length > 0 && (
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="More"
-                title="More"
-                aria-expanded={moreOpen}
-                onClick={() => setMoreOpen((value) => !value)}
-                className={`${icon} ${moreOpen ? "bg-ink/5" : ""}`}
-              >
-                <IconMore />
-              </button>
-              {moreOpen && (
-                <>
-                  <div aria-hidden className="fixed inset-0 z-[9]" onClick={() => setMoreOpen(false)} />
-                  <div className="absolute bottom-full left-1/2 z-10 mb-2 flex w-52 -translate-x-1/2 flex-col rounded-xl bg-paper p-1.5 text-left shadow-lg ring-1 ring-line">
-                    {more.map((item) => (
-                      <button
-                        key={item.label}
-                        type="button"
-                        onClick={() => {
-                          setMoreOpen(false);
-                          item.onClick();
-                        }}
-                        className={`flex h-11 items-center rounded-lg px-3 text-[13.5px] hover:bg-ink/5 ${item.tone === "accent" ? "text-accent" : ""}`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+          {props.onEdit && !props.editing && (
+            <button
+              type="button"
+              onClick={props.onEdit}
+              title="Redraw this page, change its words, add pages"
+              className="mx-1 flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-ink pr-4 pl-3 text-[13px] text-paper shadow-[0_8px_20px_-12px_rgb(0_0_0/0.7)] transition-transform hover:scale-[1.04] active:scale-95"
+            >
+              <IconEdit size={17} />
+              Edit
+            </button>
           )}
           <button type="button" onClick={props.onNext} disabled={!props.canNext} aria-label="Next" title="Next" className={icon}>
             <IconNext />

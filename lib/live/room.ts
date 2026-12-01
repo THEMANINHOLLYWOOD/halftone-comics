@@ -56,14 +56,16 @@ export interface ZapEvent {
  * What everyone shares as it happens. view: the one view (which comic, which
  * page), numbered so the latest wins. hello: someone new asking for it. pull:
  * a page being pulled over (null: let go). tear: a bag being torn, this far.
+ * comic: someone changed this comic (new words, a redraw, pages added), so look again.
  */
 export interface Relays {
   view: { s: string; v: number; view: View };
   hello: { s: string };
   pull: { s: string; leaf: number; dir: 1 | -1; tip: number | null };
   tear: { s: string; key: string; p: number };
+  comic: { s: string; id: string; gone?: boolean };
 }
-const RELAYS: (keyof Relays)[] = ["view", "hello", "pull", "tear"];
+const RELAYS: (keyof Relays)[] = ["view", "hello", "pull", "tear", "comic"];
 
 /** A shot fired across the stage (at a control, or another hero): from a to b, in stage places. */
 export interface ShotEvent {
