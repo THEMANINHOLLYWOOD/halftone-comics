@@ -17,11 +17,20 @@ over a soft, out-of-focus backdrop. Three people's cursors share the page:
 
 The comic is *Sense of Sight* (No. 5), made on the site.
 
+A 720p copy, `public/comics-made-live.mp4`, is the video link previews play
+for the site (the `og:video` in `app/layout.tsx`). It goes live with the next
+deploy.
+
 ## Make it
 
 ```bash
 node tools/promo-video/capture.mjs
 ```
+
+One render writes both files from the same frames: the 1080p film here and the
+720p copy in `public/`. Pass `--web none` to leave the site's copy alone. Two
+renders are not byte-for-byte identical, so commit a new 1080p file only when
+the film has actually changed.
 
 The script needs `playwright-core` and `ffmpeg-static`. `ffmpeg-static` is
 already a dependency. For `playwright-core`, the script uses the copy npx keeps

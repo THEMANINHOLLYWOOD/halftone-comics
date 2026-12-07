@@ -4,6 +4,10 @@
 //   node tools/promo-video/capture.mjs                       # the whole film
 //   node tools/promo-video/capture.mjs --stills 3,9.5,17 --out /tmp/stills
 //
+// A full render writes two files from the same frames: the 1080p film (--out,
+// here by default) and a 720p copy for the site's link preview (--web, by
+// default public/comics-made-live.mp4; --web none skips it).
+//
 // Options: --fps 60, --scale 2 (draws at twice the size, then shrinks: smoother
 // edges and motion), --jobs 6 (browser tabs filming at once), --out <file|dir>.
 
@@ -28,6 +32,7 @@ const SCALE = Number(args.scale ?? 2);
 const JOBS = Number(args.jobs ?? 6);
 const STILLS = typeof args.stills === "string" ? args.stills.split(",").map(Number) : null;
 const OUT = resolve(args.out ?? (STILLS ? join(HERE, "stills") : join(HERE, "comics-made-live.mp4")));
+const WEB = args.web === "none" ? null : resolve(typeof args.web === "string" ? args.web : join(ROOT, "public", "comics-made-live.mp4"));
 const FRAMES = join(HERE, ".frames");
 
 function loadPlaywright() {
@@ -115,17 +120,22 @@ try {
         }
       }
     }));
-    console.log(`\nencoding ${OUT}`);
     const ffmpeg = require("ffmpeg-static");
-    await run(ffmpeg, [
-      "-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(FRAMES, "f%05d.jpg"),
-      "-vf", "scale=1920:1080:flags=lanczos:in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p",
-      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-      "-c:v", "libx264", "-preset", "slow", "-crf", "19", "-profile:v", "high", "-tune", "film",
-      "-movflags", "+faststart", OUT,
-    ]);
+    const encode = async (file, size, crf) => {
+      console.log(`\nencoding ${file}`);
+      await mkdir(dirname(file), { recursive: true });
+      await run(ffmpeg, [
+        "-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(FRAMES, "f%05d.jpg"),
+        "-vf", `scale=${size}:flags=lanczos:in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p`,
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "slow", "-crf", String(crf), "-profile:v", "high", "-tune", "film",
+        "-movflags", "+faststart", file,
+      ]);
+    };
+    await encode(OUT, "1920:1080", 19);
+    if (WEB) await encode(WEB, "1280:720", 23);
     await rm(FRAMES, { recursive: true, force: true });
-    console.log(OUT);
+    console.log([OUT, WEB].filter(Boolean).join("\n"));
   }
 } finally {
   await browser.close();

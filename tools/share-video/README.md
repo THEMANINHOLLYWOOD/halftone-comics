@@ -1,8 +1,10 @@
 # The share video
 
-`public/pianissimo-loop.mp4` is the video link previews play for the site
-(the `og:video` in `app/layout.tsx`). It shows one cursor making the
-PIANISSIMO cover the way a person would, and loops.
+`public/pianissimo-loop.mp4` shows one cursor making the PIANISSIMO cover the
+way a person would, and loops. It was the video link previews play for the
+site until 7 December 2026, when the promo film (`tools/promo-video`) took its
+place as the `og:video` in `app/layout.tsx`. The file is still served at
+`/pianissimo-loop.mp4`, so previews that saved the old address keep playing.
 
 ## Make it
 
