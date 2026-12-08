@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { BRAND } from "@/lib/brand";
 
-export const alt = `${BRAND.line}: anything can be a comic`;
+export const alt = `${BRAND.name}: anything can be a comic`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -44,10 +44,10 @@ export default async function OpenGraphImage() {
             be a comic.
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 18 }}>
-            <div style={{ display: "flex", background: "#141414", color: "#fbfbf9", fontSize: 28, fontWeight: 900, letterSpacing: -1.4, padding: "5px 11px", borderRadius: 6 }}>
+            <div style={{ display: "flex", background: "#141414", color: "#fbfbf9", fontSize: 26, fontWeight: 900, letterSpacing: 1, padding: "5px 12px", borderRadius: 6, textTransform: "uppercase" }}>
               {BRAND.name}
             </div>
-            <div style={{ display: "flex", fontSize: 21, letterSpacing: 4, color: "#141414" }}>{BRAND.line}</div>
+            <div style={{ display: "flex", fontSize: 21, letterSpacing: 3, color: "#141414" }}>{BRAND.address}</div>
           </div>
         </div>
       </div>

@@ -110,7 +110,7 @@ function drawBack(ctx: CanvasRenderingContext2D, face: StageFace, fonts: PaperFo
   ctx.fillStyle = ink;
   ctx.font = `500 21px ${fonts.mono}`;
   ctx.textBaseline = "alphabetic";
-  spaced(ctx, BRAND.imprint, margin, margin + 18, 5);
+  spaced(ctx, BRAND.name.toUpperCase(), margin, margin + 18, 5);
   ctx.fillRect(margin, margin + 40, W - margin * 2, 3);
 
   const title = (face.title ?? "").toUpperCase();
@@ -158,7 +158,7 @@ function drawBack(ctx: CanvasRenderingContext2D, face: StageFace, fonts: PaperFo
 
   ctx.font = `500 19px ${fonts.mono}`;
   ctx.fillStyle = "#5c5c58";
-  const site = BRAND.name.toUpperCase();
+  const site = BRAND.address.toUpperCase();
   const siteWidth = [...site].reduce((sum, ch) => sum + ctx.measureText(ch).width + 3, 0);
   spaced(ctx, site, W - margin - siteWidth, H - margin - 6, 3);
 }

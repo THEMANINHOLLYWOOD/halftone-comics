@@ -2,8 +2,6 @@
 // coloured, lettered and printed, so pages come back looking like a scan of a
 // real book from that time rather than a generic "comic style" image.
 
-import { BRAND } from "./brand";
-
 export interface Era {
   id: string;
   name: string;
@@ -17,13 +15,11 @@ export interface Era {
   print: string;
   /** Balloons, captions and sound effects. */
   lettering: string;
-  /** Front-cover furniture: masthead, corner box, price, barcode. */
+  /** Front-cover furniture: masthead, corner box, price, barcode. Never a publisher's name. */
   cover: string;
   /** What the back cover of a book like this usually was. */
   back: string;
 }
-
-export const IMPRINT = BRAND.imprint;
 
 export const ERAS: Era[] = [
   {
@@ -35,7 +31,7 @@ export const ERAS: Era[] = [
     art: "Late-1980s American newsstand comic art. Confident brush-and-pen inking with heavy spotted blacks, angular exaggerated anatomy, dramatic foreshortening and extreme close-ups. Flat hand-separated colour with at most a simple two-step cut-in shadow, no gradients, no airbrush, no digital rendering. Limited palette of saturated primaries against one cool background tone.",
     print: "Printed by web offset on cheap newsprint: slightly off-white paper showing through the light colours, visible coarse halftone dots in the tints, faint colour misregistration at edges, ink a little dry in the solid blacks.",
     lettering: "Hand-lettered upper-case comic lettering in white oval balloons with thin black outlines, rectangular yellow caption boxes, chunky hand-drawn sound effects.",
-    cover: "Cover trade dress of a late-1980s monthly: a huge blocky 3D masthead logo across the top quarter, a small corner box at top left holding the imprint name, a tiny character head shot, the price '75¢ US', the issue number and month, and a small white UPC barcode box at bottom left. One single striking image fills the rest, no cover blurbs cluttering the art.",
+    cover: "Cover trade dress of a late-1980s monthly: a huge blocky 3D masthead logo across the top quarter, a small corner box at top left holding a tiny character head shot, the price '75¢ US', the issue number and month, and a small white UPC barcode box at bottom left. One single striking image fills the rest, no cover blurbs cluttering the art.",
     back: "Late-1980s back cover furniture, kept small: a slim strip along the bottom with the issue number and a little barcode box. The art is the hero, never an advertisement.",
   },
   {
@@ -71,7 +67,7 @@ export const ERAS: Era[] = [
     art: "Bronze Age comic art of the 1970s. More realistic anatomy and faces, moody lighting with fine feathered hatching and deep shadows, cinematic camera angles, detailed urban or gothic backgrounds. Muted earthy palette of browns, oranges, olive and dusty blue with flat colour and occasional dot tints.",
     print: "Letterpress on rough newsprint aged to beige: slightly muddy colour, visible dot screens, soft blacks.",
     lettering: "Hand-lettered upper case, round balloons, torn-edge caption boxes for narration, thought bubbles with trailing circles, expressive brush sound effects.",
-    cover: "1970s comic cover: masthead logo across the top with the series title, a strip banner above it carrying the imprint name, a corner price of '25¢', issue number and month, and one dramatic cover blurb in a jagged box near the bottom.",
+    cover: "1970s comic cover: masthead logo across the top with the series title, a thin colour strip above it carrying the issue number and month, a corner price of '25¢', and one dramatic cover blurb in a jagged box near the bottom.",
     back: "1970s back cover furniture, kept small: a thin banner with the issue number and month. The art is the hero, never an advertisement.",
   },
   {
@@ -83,7 +79,7 @@ export const ERAS: Era[] = [
     art: "Early-1990s comic art. Hyper-detailed figures with exaggerated musculature, gritted teeth, endless fine crosshatching and speed lines, splash-page compositions with broken panel borders and characters overlapping the gutters. Early digital colouring with smooth gradients, lens flares and glowing energy effects in teal, magenta and orange.",
     print: "Glossy coated paper with sharp bright ink, tiny regular halftone dots, colours a little oversaturated.",
     lettering: "Upper-case comic lettering, balloons with coloured outlines for different speakers, jagged electric balloons, metallic bevelled sound effects.",
-    cover: "1990s collector's-item cover: a spiky chrome-bevelled masthead logo, a small corner box with the imprint name and '$1.95', the words 'FIRST ISSUE' in a small burst, and a barcode box at bottom left. A full-figure pin-up pose leaping at the viewer.",
+    cover: "1990s collector's-item cover: a spiky chrome-bevelled masthead logo, a small corner box with the issue number and '$1.95', the words 'FIRST ISSUE' in a small burst, and a barcode box at bottom left. A full-figure pin-up pose leaping at the viewer.",
     back: "1990s back cover furniture, kept small: a tiny barcode box and a 'NEXT ISSUE' tag in a corner. The art is the hero, never an advertisement.",
   },
   {
@@ -95,8 +91,8 @@ export const ERAS: Era[] = [
     art: "Contemporary comic art. Clean precise digital inking with varied line weight, naturalistic proportions, widescreen cinematic panels, atmospheric lighting. Painterly digital colour with a restrained graded palette, soft rim light and subtle texture, no visible halftone.",
     print: "Modern offset printing on smooth bright-white matte paper, crisp edges, rich blacks, full bleed.",
     lettering: "Crisp digital comic lettering in mixed-size upper case, neat white balloons with thin outlines, borderless translucent caption boxes, restrained integrated sound effects.",
-    cover: "Modern comic cover: a small refined logo at the top, the imprint name in tiny type in a top corner with the issue number and '$3.99', creator credit line left blank, and a barcode box at bottom left. One painterly iconic image with lots of breathing room.",
-    back: "A modern back cover: a single quiet illustration continuing the cover's scene with a short teaser paragraph in small type and the imprint logo at the bottom.",
+    cover: "Modern comic cover: a small refined logo at the top, the issue number and '$3.99' in tiny type in a top corner, creator credit line left blank, and a barcode box at bottom left. One painterly iconic image with lots of breathing room.",
+    back: "A modern back cover: a single quiet illustration continuing the cover's scene with a short teaser paragraph in small type and a small barcode box at the bottom.",
   },
   {
     id: "minimal",
@@ -107,7 +103,7 @@ export const ERAS: Era[] = [
     art: "Minimalist graphic comic art. Characters and places reduced to simple flat geometric shapes with a single even hairline outline or none at all, faces suggested with a few marks, generous empty space in every panel. Exactly two spot colours plus black on the bare paper. No shading, no texture, no gradients.",
     print: "Screen-printed look on uncoated warm-white paper: perfectly flat ink, very slight overprint where the two colours overlap.",
     lettering: "Small tidy lower-case sans-serif lettering with no balloon outlines, each line joined to its speaker by a single thin stroke; captions set as plain text in the margins.",
-    cover: "Minimalist cover: the title set small in lower-case sans-serif at the top left, the issue number at the top right, the imprint name in tiny type at the bottom, and one bold simple shape-based image floating in a wide field of bare paper.",
+    cover: "Minimalist cover: the title set small in lower-case sans-serif at the top left, the issue number at the top right, a tiny price at the bottom, and one bold simple shape-based image floating in a wide field of bare paper.",
     back: "A minimalist back cover: one small icon from the story centred on bare paper, with a single line of small text beneath it.",
   },
   {
@@ -119,7 +115,7 @@ export const ERAS: Era[] = [
     art: "Black-and-white manga art. Fine pen line work, expressive faces with large eyes, dynamic speed lines and focus lines, screentone dot patterns for greys and shadows, dramatic panel shapes with diagonal cuts and characters breaking the frames. No colour at all on interior pages. Panels read left to right.",
     print: "Printed in black ink on slightly rough off-white paperback stock, screentone dots visible.",
     lettering: "Clean upper-case lettering in tall rounded balloons, spiky balloons for shouting, large brush sound effects drawn into the art in English.",
-    cover: "Manga paperback cover in full colour: the title in bold stylised letters down one side or across the top, a volume number in a circle, the imprint name in small type at the bottom, and a single character illustration on a simple flat-colour background.",
+    cover: "Manga paperback cover in full colour: the title in bold stylised letters down one side or across the top, a volume number in a circle, a small price and barcode at the bottom, and a single character illustration on a simple flat-colour background.",
     back: "A manga paperback back cover: a small character vignette on a flat colour field with a short story teaser in a box and a barcode at the bottom.",
   },
   {
@@ -131,7 +127,7 @@ export const ERAS: Era[] = [
     art: "European clear-line album art. Uniform crisp outlines of equal weight with no hatching and no spotted blacks, simplified cartoon faces on carefully observed realistic backgrounds, vehicles and architecture. Flat even colour with no shading, soft natural palette.",
     print: "Offset printing on thick matte album paper, clean edges, gentle colour.",
     lettering: "Neat hand-lettered upper case in rectangular balloons with rounded corners, yellow rectangular caption boxes, small tidy sound effects.",
-    cover: "Hardcover album cover: a series banner across the top with the title in rounded letters, the imprint name in small type, and one large framed adventure scene beneath it.",
+    cover: "Hardcover album cover: a series banner across the top with the title in rounded letters, a small volume number, and one large framed adventure scene beneath it.",
     back: "An album back cover: a grid of small thumbnail covers of other fictional volumes in the same series on a plain colour field.",
   },
   {
@@ -143,8 +139,8 @@ export const ERAS: Era[] = [
     art: "Indie small-press comic art. Loose scratchy pen drawing with wobbly panel borders drawn by hand, awkward charming figures, diary-like observation. Two risograph inks only, fluorescent pink and medium blue, overlapping to make purple, with grainy uneven coverage.",
     print: "Risograph on uncoated cream paper: grainy ink, visible roller marks, colours slightly out of register, soft edges.",
     lettering: "Uneven hand-written lettering in mixed case, lumpy hand-drawn balloons, notes and arrows scribbled in the margins.",
-    cover: "Self-published zine cover: a hand-drawn title in wonky letters, 'no. 1' and a price of '$5' scribbled in a corner, the imprint name hand-written at the bottom, and one simple drawing in two riso inks.",
-    back: "A zine back cover: a small hand-drawn doodle from the story with a hand-written thank-you note and a hand-drawn stamp reading the imprint name.",
+    cover: "Self-published zine cover: a hand-drawn title in wonky letters, 'no. 1' and a price of '$5' scribbled in a corner, the month hand-written at the bottom, and one simple drawing in two riso inks.",
+    back: "A zine back cover: a small hand-drawn doodle from the story with a hand-written thank-you note and a hand-drawn stamp reading 'no. 1'.",
   },
   {
     id: "glossy-retro",
@@ -155,7 +151,7 @@ export const ERAS: Era[] = [
     art: "Glossy retro-styled digital comic art. Semi-realistic faces drawn with bold black outlines and dense hatching, rich saturated colour with warm orange light against deep blue shadow, heavy vintage halftone texture laid over smooth shading.",
     print: "A lightly worn vintage comic: soft paper grain, fine halftone dots, slightly rubbed edges.",
     lettering: "Bold upper-case comic lettering in white balloons with thick outlines, yellow caption boxes, big outlined sound effects.",
-    cover: "Retro cover trade dress: a very large bold masthead title with a thick outline and drop shadow across the top, a banner strip reading the imprint name, an issue number box at top left, a small price at top right and a barcode box at the bottom corner.",
+    cover: "Retro cover trade dress: a very large bold masthead title with a thick outline and drop shadow across the top, a plain banner strip carrying the month, an issue number box at top left, a small price at top right and a barcode box at the bottom corner.",
     back: "A retro back cover: a pin-up of the main character with a bold 'NEXT ISSUE' headline and a short teaser line.",
   },
 ];

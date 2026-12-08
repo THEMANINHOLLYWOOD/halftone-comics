@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { denied, fail } from "@/lib/http";
 import { getComic, isClassic, trashComic } from "@/lib/library";
+import { lockedOut } from "@/lib/maker";
 import { isActive, reconcile } from "@/lib/pipeline";
 
 type Context = { params: Promise<{ id: string }> };
@@ -26,6 +27,9 @@ export async function DELETE(request: Request, { params }: Context) {
     if (await isActive(id)) {
       return NextResponse.json({ error: "This comic is still being drawn." }, { status: 409 });
     }
+    // A locked comic comes off the shelf only for its maker.
+    const locked = await lockedOut(request, id);
+    if (locked) return locked;
     await trashComic(id);
     return NextResponse.json({ ok: true });
   } catch (error) {

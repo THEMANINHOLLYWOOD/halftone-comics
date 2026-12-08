@@ -158,6 +158,36 @@ export const ARTISTS: Artist[] = [
 
 export const DEFAULT_ARTIST = ARTISTS[0].id;
 
+/**
+ * The two houses anyone making a comic may choose between: each maker's best
+ * model. Choosing both makes two comics from the same story at the same time,
+ * one drawn by each, every one written and drawn by a run of its own.
+ */
+export const HOUSES = [
+  { key: "openai", name: "OpenAI", artist: "openai/gpt-image-2.6-sunburst" },
+  { key: "google", name: "Google", artist: "google/gemini-3-pro-image" },
+] as const;
+
+export type House = (typeof HOUSES)[number];
+export type DrawnBy = House["key"] | "both";
+
+/** The models a choice draws with: one, or one from each house. */
+export function drawnBy(choice: unknown): string[] {
+  if (choice === "both") return HOUSES.map((h) => h.artist);
+  const house = HOUSES.find((h) => h.key === choice);
+  return [house ? house.artist : DEFAULT_ARTIST];
+}
+
+/** A model anyone may ask for (the houses' own), or null. */
+export function publicArtist(id: unknown): string | null {
+  return HOUSES.find((h) => h.artist === id)?.artist ?? null;
+}
+
+/** The houses this server can draw with: those whose own key it holds. */
+export function housesFor(keys: { openai: boolean; gemini: boolean }): House[] {
+  return HOUSES.filter((h) => (h.key === "openai" ? keys.openai : keys.gemini));
+}
+
 /** Any AI Gateway image model id ("maker/model") can be tried, curated or not. */
 export const MODEL_ID = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
 

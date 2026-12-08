@@ -1,7 +1,8 @@
 // Making a comic, as a chain of short background steps:
 //
 //   ingest   read every upload and link (videos go to Gemini to be watched)
-//   script   write the whole book as structured JSON
+//   script   look up the real places and events the idea names, then write
+//            the whole book as structured JSON
 //   stills   pull reference frames out of the video
 //   draw     the cover first, then the other sheets a few at a time
 //   done     tidy up
@@ -55,7 +56,11 @@ import {
 import { backChange, coverChange, pageChange, type CoverWords } from "./edits";
 import { marksSvg, type Mark } from "./marks";
 import { appendPages, highestPageId, pageNumber, withoutPage } from "./pages";
+import { findPlacePhotos, placeLabel, placeRefsFor, sheetShowsPlace, withPlacePhotos } from "./places";
+import { comicFilm } from "./film-make";
 import { PHOTOS_PER_SHEET, placedRefs, planBrief } from "./plan";
+import { mergeResearch, placeNote, researchBrief, researchIdea, type Research } from "./research";
+import { tidyShots } from "./shots";
 import { classify, ingest, newIngest, toJpeg, type IngestState, type JobSource } from "./sources";
 import { downloadToTemp, readBytes, readJson, removePaths, uploadPath, writeBytes, writeJson } from "./storage";
 import type {
@@ -88,6 +93,12 @@ interface Job {
   refs: ComicRef[];
   /** Set when adding pages to a finished comic: how many story pages it already had. */
   extendFrom?: number;
+  /**
+   * What research found about the real places and events the idea names (see
+   * ./research.ts). Private, like the rest of the job: it feeds the script and
+   * the drawing prompts and is never shown to readers.
+   */
+  research?: Research;
 }
 
 /** Time a single background run may use; Vercel stops functions at 300s. */
@@ -100,10 +111,18 @@ const START_BY_MS: Record<Step, number> = {
   draw: 100_000,
   done: 250_000,
 };
+/** A finished comic's share film is only made at the end of a run that has at least this long left. */
+const FILM_ROOM_MS = 30_000;
 /** A job that has not checked in for this long was cut off. */
 const STALE_MS = 7 * 60_000;
 const DRAW_BATCH = 3;
 const MAX_ATTEMPTS = 3;
+/** Research gets at most this long, and only what is left once the script's own time is set aside. */
+const RESEARCH_BUDGET_MS = 30_000;
+const SCRIPT_RESERVE_MS = 150_000;
+/** Place photos are fetched while the script is written, so this costs the comic no time. */
+const PLACE_PHOTO_BUDGET_MS = 20_000;
+const PLACE_PHOTOS_PER_COMIC = 3;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const jobPath = (id: string) => `${privateFolder(id)}/job.json`;
@@ -421,7 +440,7 @@ export async function runJob(id: string, token: string): Promise<void> {
           await stepDraw(id, job, deadline);
           break;
         case "done":
-          await stepDone(id, job);
+          await stepDone(id, job, deadline);
           return;
       }
     } catch (error) {
@@ -525,7 +544,13 @@ function tidyScript(raw: ComicScript, allowEmpty = false): ComicScript {
   const pages = (raw.pages ?? [])
     .map((page) => ({
       summary: page.summary?.trim() ?? "",
-      panels: (page.panels ?? []).filter((panel) => panel?.action?.trim()).slice(0, 7),
+      // Every chosen shot is checked and labelled, and never the same one twice running.
+      panels: tidyShots(
+        (page.panels ?? [])
+          .filter((panel) => panel?.action?.trim())
+          .slice(0, 7)
+          .map((panel) => ({ ...panel, shot: panel.shot ?? "" })),
+      ),
     }))
     .filter((page) => page.panels.length > 0);
   if (!pages.length && !allowEmpty) throw new Error("The script came back without any pages. Try again with a little more direction.");
@@ -541,6 +566,53 @@ function tidyScript(raw: ComicScript, allowEmpty = false): ComicScript {
   };
 }
 
+/** The maker's own words about the comic: all that research may read. */
+function ideaOf(request: Job["request"]): string {
+  return [request.title, request.prompt, ...(request.plan ?? []).map((entry) => entry.note)].filter(Boolean).join("\n");
+}
+
+/**
+ * Before the script: look up the real places and events `words` names, and
+ * start fetching real photographs of the places. Neither can fail the comic
+ * or hold it up: research has a fixed share of the run and gives up quietly,
+ * and the photos arrive while the script is being written.
+ */
+async function lookUp(id: string, job: Job, words: string, deadline: number): Promise<{ photos: Promise<ComicRef[]> }> {
+  const budget = Math.min(RESEARCH_BUDGET_MS, deadline - Date.now() - SCRIPT_RESERVE_MS);
+  const found = await researchIdea(words, budget).catch(() => null);
+  if (found) console.info(`[research] ${id}: ${found.findings.length} looked up via ${found.via}`);
+  job.research = mergeResearch(job.research, found);
+  const have = job.refs.filter((ref) => ref.role === "place");
+  return { photos: placeRefs(id, job.research, have) };
+}
+
+/** Real photographs of the researched places the comic has none of yet, kept with its other private references. */
+async function placeRefs(id: string, research: Research | undefined, have: ComicRef[]): Promise<ComicRef[]> {
+  try {
+    const known = new Set(have.map((ref) => ref.place?.toLowerCase()));
+    const places = (research?.findings ?? []).filter((f) => f.kind === "place" && !known.has(f.name.toLowerCase()));
+    const room = PLACE_PHOTOS_PER_COMIC - have.length;
+    if (!places.length || room <= 0) return [];
+    const refs: ComicRef[] = [];
+    for (const photo of (await findPlacePhotos(places, PLACE_PHOTO_BUDGET_MS)).slice(0, room)) {
+      const file = privatePath(id, `refs/place-${pad(have.length + refs.length + 1)}.jpg`);
+      await writeBytes(file, await toJpeg(photo.data, 1024), "image/jpeg");
+      refs.push({
+        file,
+        label: [photo.place, photo.where].filter(Boolean).join(", "),
+        role: "place",
+        place: photo.place,
+        source: photo.source,
+        credit: photo.credit,
+      });
+    }
+    if (refs.length) console.info(`[places] ${id}: ${refs.length} reference photo${refs.length > 1 ? "s" : ""} kept`);
+    return refs;
+  } catch {
+    return [];
+  }
+}
+
 async function stepScript(id: string, job: Job, deadline: number) {
   if (job.extendFrom !== undefined) return stepMorePages(id, job, deadline);
   const era = getEra(job.request.era);
@@ -551,10 +623,14 @@ async function stepScript(id: string, job: Job, deadline: number) {
   const photos = job.ingest.sources.filter((s): s is Extract<JobSource, { kind: "image" }> => s.kind === "image");
   const plan = job.request.plan ?? [];
   const layout = planBrief(plan, (upload) => photos.find((p) => p.upload === upload)?.label);
+  const looked = await lookUp(id, job, ideaOf(job.request), deadline);
 
   const script = tidyScript(
     await generateJson<ComicScript>({
-      parts: [...(await sourceParts(job.ingest.sources)), text(scriptRequest(job.request.prompt, job.ingest.notes, job.request.title, layout))],
+      parts: [
+        ...(await sourceParts(job.ingest.sources)),
+        text(scriptRequest(job.request.prompt, job.ingest.notes, job.request.title, layout, researchBrief(job.research))),
+      ],
       system: scriptSystem(era, range, hasVideo),
       schema: scriptSchema(range, hasVideo),
       deadline,
@@ -569,6 +645,8 @@ async function stepScript(id: string, job: Job, deadline: number) {
   job.refs = [
     ...photos.slice(0, 4).map((s): ComicRef => ({ file: s.file, label: s.label, role: "likeness" })),
     ...placedRefs(plan, photos),
+    // Real photographs of the place, for the sheets that show it.
+    ...(await looked.photos),
   ];
 
   await updateComic(id, (c) => {
@@ -602,10 +680,15 @@ async function stepMorePages(id: string, job: Job, deadline: number) {
   const hasVideo = job.ingest.sources.some((s) => s.kind === "media" && s.type === "video");
   const range = pageRange(job.request.pages, job.ingest.seconds);
   await setProgress(id, "Writing the next pages…");
+  // Only what was just asked for is looked up; what the comic already knows is kept.
+  const looked = await lookUp(id, job, job.request.prompt, deadline);
 
   const full = scriptSchema(range, hasVideo) as { properties: Record<string, unknown> };
   const raw = await generateJson<{ pages: ScriptPage[]; characters?: ScriptCharacter[] }>({
-    parts: [...(await sourceParts(job.ingest.sources)), text(continuationRequest(script, job.request.prompt, job.ingest.notes))],
+    parts: [
+      ...(await sourceParts(job.ingest.sources)),
+      text(continuationRequest(script, job.request.prompt, job.ingest.notes, researchBrief(job.research))),
+    ],
     system: scriptSystem(era, range, hasVideo),
     schema: {
       type: "object",
@@ -622,7 +705,11 @@ async function stepMorePages(id: string, job: Job, deadline: number) {
     .filter((s): s is Extract<JobSource, { kind: "image" }> => s.kind === "image")
     .map((s): ComicRef => ({ file: s.file, label: s.label, role: "likeness" }));
   // The newest photos lead; stills and placed photos stay with their sheets.
-  job.refs = [...[...photos, ...job.refs.filter((r) => r.role === "likeness")].slice(0, 6), ...job.refs.filter((r) => r.role !== "likeness")];
+  job.refs = [
+    ...[...photos, ...job.refs.filter((r) => r.role === "likeness")].slice(0, 6),
+    ...job.refs.filter((r) => r.role !== "likeness"),
+    ...(await looked.photos),
+  ];
 
   await updateComic(id, (c) => {
     if (!c.script) return;
@@ -793,6 +880,12 @@ async function stepDraw(id: string, job: Job, deadline: number) {
   await saveJob(id, job);
 }
 
+/** Why a drawing failed, for the page: the artist's own account of it when it gave one (see ./draw.ts). */
+function drawFailure(error: unknown): string {
+  const name = (error as Error)?.name;
+  return name === "ArtistUnavailableError" || name === "DrawError" ? (error as Error).message : describeError(error);
+}
+
 /** Draw one sheet and record the outcome on it. "blocked:<message>" means no sheet can be drawn. */
 async function drawOne(id: string, job: Job, pageId: string, deadline: number): Promise<string> {
   try {
@@ -800,7 +893,7 @@ async function drawOne(id: string, job: Job, pageId: string, deadline: number): 
     return "ok";
   } catch (error) {
     const blocked = isBillingError(error) || (error as Error)?.name === "ArtistUnavailableError";
-    const message = (error as Error)?.name === "ArtistUnavailableError" ? (error as Error).message : describeError(error);
+    const message = drawFailure(error);
     await updateComic(id, (c) => {
       const page = c.pages.find((p) => p.id === pageId);
       if (!page) return;
@@ -871,20 +964,34 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
     if (await attach(`SCENE — ${ref.label}`, ref.file)) hasScene = true;
   }
 
+  // Real photographs of the place, on the sheets that show it: the cover and any page with a wide.
+  const places: Reference[] = [];
+  if (sheetShowsPlace(page.kind, words?.panels)) {
+    const said = words ? [words.summary, ...words.panels.map((p) => p.action)].join(" ") : `${script.cover.concept} ${script.setting} ${script.logline}`;
+    for (const ref of placeRefsFor(job.refs, said)) {
+      const bytes = await readBytes(ref.file);
+      if (bytes) places.push({ label: placeLabel(ref), data: bytes });
+    }
+  }
+
   // Artists that take fewer references get the most important ones: cover, the maker's photos, people, then scenes.
-  const kept = refs.slice(0, artist.refs);
+  // Place photos take whatever room is left.
+  const kept = withPlacePhotos(refs, places, artist.refs);
   const note = referenceNote(
     hasLikeness && kept.some((r) => r.label.startsWith("LIKENESS")),
     hasScene && kept.some((r) => r.label.startsWith("SCENE")),
     hasAnchor && kept.some((r) => r.label.startsWith("COVER")),
     hasPlaced && kept.some((r) => r.label.startsWith("PLACED")),
+    kept.some((r) => places.includes(r)),
   );
+  // What the real place looks like, in words: every sheet gets it, since the artist cannot look anything up.
+  const place = placeNote(job.research);
   const base =
     page.kind === "cover"
-      ? coverPrompt(script, era, comic.issue ?? 1, note)
+      ? coverPrompt(script, era, comic.issue ?? 1, note, place)
       : page.kind === "back"
-        ? backPrompt(script, era, note)
-        : pagePrompt(script, words!, number, era, note);
+        ? backPrompt(script, era, note, place)
+        : pagePrompt(script, words!, number, era, note, place);
 
   // A requested change starts from the page as drawn, with the marks laid over a copy of it.
   let prompt = base;
@@ -935,8 +1042,9 @@ async function drawShare(id: string, deadline: number): Promise<void> {
     const refs: Reference[] = bytes
       ? [{ label: "COVER — the finished front cover of this comic", data: await toJpeg(bytes, 1024) }]
       : [];
+    const research = (await readJob(id))?.research;
     const drawn = await drawWith(shareArtist(comic, serverKeys()), {
-      prompt: sharePrompt(comic.script, getEra(comic.era), comic.issue ?? 1),
+      prompt: sharePrompt(comic.script, getEra(comic.era), comic.issue ?? 1, placeNote(research)),
       refs,
       deadline,
       aspect: "landscape",
@@ -951,7 +1059,7 @@ async function drawShare(id: string, deadline: number): Promise<void> {
     await updateComic(id, (c) => {
       const attempts = (c.share?.attempts ?? 0) + 1;
       const again = isTransient(error) && attempts < MAX_ATTEMPTS;
-      c.share = { ...c.share, status: again ? "pending" : "failed", attempts, error: again ? undefined : describeError(error) };
+      c.share = { ...c.share, status: again ? "pending" : "failed", attempts, error: again ? undefined : drawFailure(error) };
     });
   }
 }
@@ -978,8 +1086,8 @@ async function fetchSheet(url: string): Promise<Buffer | null> {
   }
 }
 
-async function stepDone(id: string, job: Job) {
-  await updateComic(id, (c) => {
+async function stepDone(id: string, job: Job, deadline: number) {
+  const comic = await updateComic(id, (c) => {
     // No cover to copy means no poster; the share link falls back to the cover card.
     if (c.share?.status === "pending") c.share = { ...c.share, status: "failed", error: "The cover was not drawn." };
     const ready = c.pages.filter((p) => p.status === "ready").length;
@@ -990,6 +1098,10 @@ async function stepDone(id: string, job: Job) {
   job.token = "";
   await saveJob(id, job);
   await cleanUp(job);
+  // The comic's share film, made now so that the first link preview does not wait for it. Everything else
+  // is saved by this point: with too little time left, or if it fails, it is made when first asked for.
+  const left = deadline - Date.now() - 5_000;
+  if (comic.status === "ready" && left > FILM_ROOM_MS) await comicFilm(comic, left).catch(() => null);
 }
 
 /** Files that only mattered while the comic was being made. */

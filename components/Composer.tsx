@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { DEFAULT_ARTIST } from "@/lib/artists";
+import { DEFAULT_ARTIST, drawnBy, getArtist, housesFor, type DrawnBy } from "@/lib/artists";
 import { useAttachments, type Attachment } from "@/lib/attachments";
 import { api } from "@/lib/client";
 import {
@@ -22,7 +22,7 @@ import {
   type Slot,
 } from "@/lib/compose";
 import { DEFAULT_ERA, ERAS, getEra } from "@/lib/eras";
-import { markMade } from "@/lib/local";
+import { markMade, rememberKey } from "@/lib/local";
 import { useSession } from "@/lib/session";
 import { upsertComic } from "@/lib/store";
 import type { Comic, StudioInfo } from "@/lib/types";
@@ -42,7 +42,9 @@ interface Props {
   info: StudioInfo;
   onOpen(): void;
   onClose(): void;
-  onStarted(comic: Comic): void;
+  /** Comics were started: the one to open, and any others started with it (one for each model chosen). */
+  /** `missed`: why one of the comics asked for could not be started, when the others were. */
+  onStarted(comic: Comic, also: Comic[], missed?: string): void;
 }
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-mute";
@@ -100,6 +102,8 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
   const { admin } = useSession();
   /** Admin only: the models to draw with; more than one makes one comic per model. */
   const [models, setModels] = useState<string[]>([DEFAULT_ARTIST]);
+  /** Everyone: which house draws it, or both (two comics at once, one from each). */
+  const [by, setBy] = useState<DrawnBy>("openai");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,6 +233,10 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
   const canMake = canStart(draft, files.uploading) && !busy && info.hasKey;
   const hasVideo = files.list.some((a) => a.file.type.startsWith("video/"));
   const touched = boardTouched(board);
+  // The houses this server can draw with. With both, a visitor picks one, or has each draw the story.
+  const houses = housesFor(info.keys);
+  const choice: DrawnBy = houses.length === 2 ? by : (houses[0]?.key ?? "openai");
+  const runs: (string | undefined)[] = admin ? models : houses.length ? drawnBy(choice) : [undefined];
   const started = !!title || !!story || files.list.length > 0 || links.length > 0 || touched;
 
   const submit = async () => {
@@ -237,20 +245,31 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
     setError(null);
     try {
       const body = buildRequest(draft);
-      const runs = admin ? models : [undefined];
-      const results = await Promise.all(
+      // Each model chosen gets a run of its own: its own script, its own drawings, side by side.
+      // One failing to start must not lose the other, which is already being made.
+      const settled = await Promise.allSettled(
         runs.map((artist) =>
-          api<{ comic: Comic }>("/api/generate", {
+          api<{ comic: Comic; maker?: string }>("/api/generate", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ ...body, artist }),
           }),
         ),
       );
-      for (const { comic: each } of results) markMade(each.id);
+      const results = settled.flatMap((run) => (run.status === "fulfilled" ? [run.value] : []));
+      const failed = settled.find((run): run is PromiseRejectedResult => run.status === "rejected");
+      for (const { comic: each, maker } of results) {
+        markMade(each.id);
+        if (maker) rememberKey(each.id, maker);
+      }
+      if (!results.length) throw failed?.reason ?? new Error("The comic could not be started.");
       for (const { comic: each } of results.slice(1)) upsertComic(each);
       reset();
-      onStarted(results[0].comic);
+      onStarted(
+        results[0].comic,
+        results.slice(1).map((r) => r.comic),
+        failed ? ((failed.reason as Error)?.message ?? "It could not be started.") : undefined,
+      );
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -561,6 +580,31 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
               </div>
             </div>
 
+            {!admin && houses.length === 2 && (
+              <div>
+                <span className={quiet}>Drawn by</span>
+                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Who draws it">
+                  {[...houses.map((h) => ({ key: h.key as DrawnBy, name: h.name, hint: getArtist(h.artist).name })), { key: "both" as DrawnBy, name: "Both", hint: "Two comics at once, one from each" }].map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      aria-pressed={by === option.key}
+                      title={option.hint}
+                      onClick={() => setBy(option.key)}
+                      className={`h-10 rounded-full border px-4 text-[13px] transition-colors ${by === option.key ? "border-ink bg-white" : "border-line hover:border-mute"}`}
+                    >
+                      {option.name}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[12.5px] leading-snug text-mute">
+                  {by === "both"
+                    ? "Two comics are made at the same time from the same story, each written and drawn by its own run: one by OpenAI, one by Google."
+                    : `${getArtist(drawnBy(by)[0]).name}. Pick Both to get one from each and compare.`}
+                </p>
+              </div>
+            )}
+
             {admin && (
               <div>
                 <span className={quiet}>Models · admin{models.length > 1 ? ` · ${models.length} comics` : ""}</span>
@@ -581,6 +625,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                 <p className="truncate text-[13px] text-mute">
                   {hasVideo && !touched ? "A cover, pages to fit the video, a back cover" : `A cover, ${count} page${count === 1 ? "" : "s"}, a back cover`} ·{" "}
                   {chosen.name}
+                  {runs.length > 1 ? ` · ${runs.length} comics` : ""}
                 </p>
               )}
             </div>
@@ -595,7 +640,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
               disabled={!canMake}
               className="h-12 shrink-0 rounded-full bg-ink px-7 font-mono text-[12px] uppercase tracking-[0.16em] text-paper transition-opacity disabled:opacity-35"
             >
-              {busy ? "Starting" : files.uploading ? "Sending" : "Make comic"}
+              {busy ? "Starting" : files.uploading ? "Sending" : runs.length > 1 ? `Make ${runs.length} comics` : "Make comic"}
             </button>
           </footer>
         </section>

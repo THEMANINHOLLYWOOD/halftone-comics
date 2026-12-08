@@ -77,10 +77,10 @@ export async function GET(request: Request, { params }: Context) {
             <div style={{ display: "flex", fontSize: 30, color: "#141414", marginTop: 18, maxWidth: 620 }}>{comic.tagline}</div>
           ) : null}
           <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 44 }}>
-            <div style={{ display: "flex", background: "#141414", color: "#fbfbf9", fontSize: 30, fontWeight: 900, letterSpacing: -1.5, padding: "6px 12px", borderRadius: 7 }}>
+            <div style={{ display: "flex", background: "#141414", color: "#fbfbf9", fontSize: 27, fontWeight: 900, letterSpacing: 1, padding: "6px 13px", borderRadius: 7, textTransform: "uppercase" }}>
               {BRAND.name}
             </div>
-            <div style={{ display: "flex", fontSize: 22, letterSpacing: 4, color: "#141414" }}>{BRAND.line}</div>
+            <div style={{ display: "flex", fontSize: 22, letterSpacing: 3, color: "#141414" }}>{BRAND.address}</div>
           </div>
         </div>
       </div>

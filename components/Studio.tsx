@@ -14,7 +14,7 @@ import {
   type SheetWidth,
 } from "@/lib/client";
 import { getEra } from "@/lib/eras";
-import { isMade, isOpened, markOpened } from "@/lib/local";
+import { isMade, isOpened, keyFor, markOpened } from "@/lib/local";
 import { STORAGE_PAUSED } from "@/lib/outage";
 import { fightOutcome, heroBy, randomHero, tugRoll, type HeroId } from "@/lib/live/heroes";
 import { earnHero, useIdentity, writeIdentity } from "@/lib/live/identity";
@@ -25,6 +25,7 @@ import { Trailing } from "@/lib/live/throttle";
 import { newer, sameView, type View } from "@/lib/live/view";
 import { useSession } from "@/lib/session";
 import { onShelf } from "@/lib/shelf";
+import { filmUrl } from "@/lib/film";
 import { comicPath, parseComicPath, shareComic } from "@/lib/share";
 import { dropComic, refreshLibrary, upsertComic, useLibrary } from "@/lib/store";
 import type { Mark } from "@/lib/marks";
@@ -35,8 +36,10 @@ import { AccountLine } from "./AccountLine";
 import { HeroLayer } from "./live/HeroLayer";
 import { PresenceStack } from "./live/PresenceStack";
 import { Composer, type ComposerHandle } from "./Composer";
+import { Board } from "./board/Board";
 import { EditPanel } from "./EditPanel";
 import { IconBack, IconClose, IconGrid, IconPlus } from "./icons";
+import { LetterLayer } from "./LetterLayer";
 import { MarkLayer } from "./MarkLayer";
 import { PageViewer } from "./PageViewer";
 import { SheetControls } from "./SheetControls";
@@ -155,6 +158,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   /** The editor is open on the current page; marks drawn on the page point at what to change. */
   const [editing, setEditing] = useState(false);
   const [marks, setMarks] = useState<Mark[]>([]);
+  /** The board: the whole comic as connected cards, over everything. */
+  const [boardOpen, setBoardOpen] = useState(false);
   const { admin } = useSession();
 
   useEffect(() => {
@@ -208,6 +213,10 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const bagged = !!comic && sealVersion >= 0 && comic.status === "ready" && !isOpened(comic.id) && !isMade(comic.id);
   const canEdit = !!comic && !!page && comic.collection === "new" && !!comic.canRedraw && !bagged;
   const editOpen = editing && canEdit;
+  // Whoever made a comic holds its key on their device (see lib/local.ts); the admin may always.
+  const mine = mounted && !!comic && (admin || !!keyFor(comic.id));
+  // Locked by its maker, and this is someone else: what they change goes into a copy of their own.
+  const copying = !!comic?.locked && !mine;
   // Marks belong to the page they were drawn on.
   const pageKey = comic && page ? `${comic.id}:${page.id}` : "";
   const [markedPage, setMarkedPage] = useState(pageKey);
@@ -626,6 +635,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 
   const stopEditing = () => {
     setEditing(false);
+    setBoardOpen(false);
     setMarks([]);
   };
 
@@ -633,6 +643,34 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const changed = (fresh: Comic) => {
     upsertComic(fresh);
     room?.relay("comic", { s: session, id: fresh.id });
+  };
+
+  /** A change was made to a locked comic that is someone else's: it went into a copy, which opens in its place. */
+  const copied = (fresh: Comic) => {
+    changed(fresh);
+    // The copy has the same pages, so it opens at the same place.
+    setSelectedId(fresh.id);
+    if (reading) {
+      setReadingId(fresh.id);
+      window.history.pushState(null, "", comicPath(fresh.id));
+    }
+    setNotice("This is your copy, being redrawn with your change. The original is just as it was.");
+  };
+
+  /** From the board: go to one sheet in the page editor. */
+  const editPageById = (pageId: string) => {
+    setBoardOpen(false);
+    if (!comic) return;
+    const at = comic.pages.findIndex((p) => p.id === pageId);
+    if (at < 0) return;
+    if (!reading) {
+      if (!readable) return void (shelfFace !== (comic.pages[at].kind === "back" ? 1 : 0) && flip());
+      open(comic, true, true);
+    }
+    const sheet = Math.floor(at / 2);
+    setLeaf(sheet);
+    setLeafFace((at % 2) as 0 | 1);
+    if (layout === "spread") pickSide(at % 2 === 0 ? 1 : 0);
   };
 
   const startEditing = () => {
@@ -691,13 +729,20 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       room?.relay("comic", { s: session, id: comic.id, gone: true });
     });
 
-  const started = (fresh: Comic) => {
+  const started = (fresh: Comic, also: Comic[] = [], missed?: string) => {
     setComposing(false);
     changed(fresh);
     open(fresh);
     // Every comic made forges its maker a hero of their own: a cursor nobody else has.
+    for (const other of also) earnHero(other.id);
     const forged = heroBy(earnHero(fresh.id));
-    setNotice(`This comic earned you a cursor of your own: ${forged.name}, ${forged.move.toLowerCase()}.`);
+    setNotice(
+      missed
+        ? `This comic is being made. The other one could not be started: ${missed}`
+        : also.length
+          ? `${also.length + 1} comics are being made side by side, one by each model. They also earned you ${also.length + 1} cursors of your own.`
+          : `This comic earned you a cursor of your own: ${forged.name}, ${forged.move.toLowerCase()}.`,
+    );
     window.setTimeout(() => window.dispatchEvent(new Event("hero-new")), 500);
   };
 
@@ -734,6 +779,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       // With the editor open, the keyboard only turns pages and closes it.
       if (k.editing && event.key === "Escape") {
         setEditing(false);
+        setBoardOpen(false);
         setMarks([]);
         return;
       }
@@ -784,6 +830,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const busy = comic?.status === "generating";
   const canDrawMissing = !!comic?.canRedraw && !busy && comic.pages.some((p) => p.status === "failed");
   const saveHref = comic && page?.status === "ready" ? downloadUrl(comic, page) : undefined;
+  const film = comic ? filmUrl(comic) : null;
   // The editor rises over the controls on a narrow screen, and sits beside them on a wide one.
   const sheetUp = editOpen && !wide;
   const viewDetail = page?.status === "ready" ? (page.caption ?? "") : "";
@@ -913,6 +960,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           onFlip={flip}
           onView={pageImage ? () => setViewing(true) : undefined}
           saveHref={saveHref}
+          filmHref={film ? `${film}&download=1` : undefined}
           onShare={share}
           shareGlow={glowId === comic.id}
           onEdit={canEdit ? startEditing : undefined}
@@ -959,6 +1007,24 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
             stopEditing();
             setRemoving(true);
           }}
+          copying={copying}
+          mine={mine}
+          onCopied={copied}
+          onBoard={() => setBoardOpen(true)}
+        />
+      )}
+      {editOpen && boardOpen && comic && (
+        <Board
+          comic={comic}
+          admin={admin}
+          copying={copying}
+          pageId={page?.id}
+          onClose={() => setBoardOpen(false)}
+          onChanged={changed}
+          onCopied={copied}
+          onPage={editPageById}
+          marks={marks}
+          onClearMarks={() => setMarks([])}
         />
       )}
       {sheetUp && notice && (
@@ -967,7 +1033,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         </p>
       )}
 
-      {editOpen && page?.status === "ready" && <MarkLayer getRect={sheetRect} marks={marks} onChange={setMarks} />}
+      {editOpen && !boardOpen && page?.status === "ready" && <MarkLayer getRect={sheetRect} marks={marks} onChange={setMarks} quiet={page.kind === "page"} />}
+      {editOpen && !boardOpen && comic && page?.status === "ready" && page.kind === "page" && <LetterLayer getRect={sheetRect} comic={comic} page={page} />}
       {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} />}
 
       {indexOpen && !reading && (

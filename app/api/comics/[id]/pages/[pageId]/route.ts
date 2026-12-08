@@ -3,6 +3,7 @@ import { isAdmin } from "@/lib/admin";
 import { MODEL_ID } from "@/lib/artists";
 import { cleanLine, cleanPanels } from "@/lib/edits";
 import { fail, selfOrigin } from "@/lib/http";
+import { lockedOut } from "@/lib/maker";
 import { cleanMarks } from "@/lib/marks";
 import { readUploads } from "@/lib/material";
 import { editPage, removePage, runJob, type PageEdit } from "@/lib/pipeline";
@@ -30,6 +31,8 @@ interface Body {
 export async function POST(request: Request, { params }: Context) {
   try {
     const { id, pageId } = await params;
+    const refused = await lockedOut(request, id);
+    if (refused) return refused;
     const body = ((await request.json().catch(() => ({}))) ?? {}) as Body;
     const edit: PageEdit = {
       prompt: typeof body.prompt === "string" ? body.prompt.trim().slice(0, 1000) : "",
@@ -61,9 +64,11 @@ export async function POST(request: Request, { params }: Context) {
 }
 
 /** Take one story page out of the comic. */
-export async function DELETE(_request: Request, { params }: Context) {
+export async function DELETE(request: Request, { params }: Context) {
   try {
     const { id, pageId } = await params;
+    const refused = await lockedOut(request, id);
+    if (refused) return refused;
     const comic = await removePage(id, pageId);
     return NextResponse.json({ comic: { ...comic, script: undefined, canRedraw: !!comic.script } });
   } catch (error) {

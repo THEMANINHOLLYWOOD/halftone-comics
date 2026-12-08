@@ -2,6 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { isAdmin } from "@/lib/admin";
 import { apiKey } from "@/lib/gemini";
 import { fail, selfOrigin } from "@/lib/http";
+import { issueMakerKey } from "@/lib/maker";
 import { hasMaterial, readMaterial } from "@/lib/material";
 import { runJob, startComic } from "@/lib/pipeline";
 
@@ -22,7 +23,9 @@ export async function POST(request: NextRequest) {
     }
     const { comic, token } = await startComic(job, selfOrigin(request));
     after(() => runJob(comic.id, token));
-    return NextResponse.json({ comic });
+    // Whoever asked is its maker: the key that says so goes back once, to them alone.
+    const maker = await issueMakerKey(comic.id);
+    return NextResponse.json({ comic, maker });
   } catch (error) {
     return fail(error, 400);
   }

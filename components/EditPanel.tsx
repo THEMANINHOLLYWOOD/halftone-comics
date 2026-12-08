@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useAttachments } from "@/lib/attachments";
 import { api, pageLabel } from "@/lib/client";
+import { EMPTY, panelsMoved, wordsChanged as wordsDiffer, writtenFor, type Draft } from "@/lib/drafts";
+import { carryDrafts, changeDraft, changeTarget, draftKey, sendDraft, useDrafts, useScript } from "@/lib/editing";
 import { MAX_BALLOONS, MAX_PANELS } from "@/lib/edits";
-import { pageNumber } from "@/lib/pages";
 import { PHOTOS_PER_SHEET } from "@/lib/plan";
-import type { Comic, ComicPage, ComicScript, ScriptPanel, StudioInfo } from "@/lib/types";
+import type { Comic, ComicPage, ScriptPanel, StudioInfo } from "@/lib/types";
 import { AdminModels } from "./AdminModels";
 import { GrowingText } from "./GrowingText";
-import { IconClose, IconNext, IconPhoto, IconPlus, IconPrev, IconRedraw, IconTrash, IconUndo } from "./icons";
+import { IconBoard, IconClose, IconLock, IconNext, IconPhoto, IconPlus, IconPrev, IconRedraw, IconTrash, IconUndo } from "./icons";
 
 interface Props {
   ref?: Ref<HTMLElement>;
@@ -31,25 +32,16 @@ interface Props {
   /** A change went through: the comic as the server now has it. */
   onChanged(comic: Comic): void;
   onRemoveComic(): void;
+  /** Its maker locked it and this is someone else: every change goes into a copy of their own. */
+  copying: boolean;
+  /** This device made it (or the admin is signed in), so it may be locked and unlocked here. */
+  mine: boolean;
+  /** A copy was made and changed instead of this comic: the copy, to open. */
+  onCopied(comic: Comic): void;
+  /** Open the whole comic as a board of connected cards. */
+  onBoard(): void;
 }
 
-interface CoverDraft {
-  title: string;
-  blurb: string;
-  concept: string;
-}
-
-/** What someone has typed for one sheet and not sent yet. */
-interface Draft {
-  note: string;
-  panels?: ScriptPanel[];
-  cover?: CoverDraft;
-  back?: string;
-  /** Keys of photos chosen for this sheet. */
-  photos: string[];
-}
-
-const EMPTY: Draft = { note: "", photos: [] };
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-mute";
 const boxBase =
   "rounded-lg border border-line bg-white/70 px-2.5 py-1.5 text-base leading-snug outline-none placeholder:text-mute focus:border-ink sm:text-[13.5px]";
@@ -57,18 +49,38 @@ const boxBase =
 const box = `${boxBase} w-full`;
 const round = "grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink hover:bg-ink/5 disabled:pointer-events-none disabled:opacity-25";
 const soft = "h-9 rounded-full px-3 text-[12.5px] text-mute hover:bg-ink/5 hover:text-ink disabled:pointer-events-none disabled:opacity-40";
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Changing a comic after it is made, one sheet at a time: redraw it, say what
  * should change (and circle it on the page), reword any balloon or caption,
  * build it around a photo, add pages to the book, or take a page out.
  */
-export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndoMark, onClearMarks, canPrev, canNext, onPrev, onNext, onClose, onChanged, onRemoveComic }: Props) {
+export function EditPanel({
+  ref,
+  comic,
+  page,
+  info,
+  admin,
+  docked,
+  marks,
+  onUndoMark,
+  onClearMarks,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
+  onClose,
+  onChanged,
+  onRemoveComic,
+  copying,
+  mine,
+  onCopied,
+  onBoard,
+}: Props) {
   const files = useAttachments(info.storage);
-  const [loaded, setLoaded] = useState<{ id: string; script: ComicScript | null } | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const drafts = useDrafts();
   const [sending, setSending] = useState(false);
+  const [locking, setLocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState<{ count: number; note: string; photos: string[] }>({ count: 2, note: "", photos: [] });
   const [adding, setAdding] = useState(false);
@@ -80,20 +92,10 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
   const busy = comic.status === "generating";
 
   // The comic's words: read when the editor opens, and again whenever a run finishes (pages may have been added).
-  useEffect(() => {
-    let live = true;
-    api<{ script: ComicScript | null }>(`/api/comics/${comic.id}/script`)
-      .then((r) => live && setLoaded({ id: comic.id, script: r.script }))
-      .catch(() => live && setLoaded({ id: comic.id, script: null }));
-    return () => {
-      live = false;
-    };
-  }, [comic.id, busy]);
-
-  const script = loaded?.id === comic.id ? loaded.script : null;
-  const key = page ? `${comic.id}:${page.id}` : "";
+  const { script, loaded } = useScript(comic.id, busy);
+  const key = page ? draftKey(comic.id, page.id) : "";
   const draft = drafts[key] ?? EMPTY;
-  const change = (next: Partial<Draft>) => key && setDrafts((all) => ({ ...all, [key]: { ...(all[key] ?? EMPTY), ...next } }));
+  const change = (next: Partial<Draft>) => changeDraft(key, next);
 
   // Moving to another sheet: a remove that was being confirmed belonged to the last one.
   const [shown, setShown] = useState(key);
@@ -103,21 +105,13 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
     setError(null);
   }
 
-  const number = page?.kind === "page" ? pageNumber(comic.pages, page.id) : 0;
-  const written = number ? script?.pages[number - 1] : undefined;
-  const panels = draft.panels ?? written?.panels ?? [];
-  const coverWas: CoverDraft | null = script ? { title: script.title, blurb: script.cover.blurb, concept: script.cover.concept } : null;
-  const cover = draft.cover ?? coverWas;
-  const backWas = script?.back.concept ?? "";
-  const back = draft.back ?? backWas;
+  const was = writtenFor(script, comic.pages, page);
+  const written = was.panels;
+  const panels = draft.panels ?? written ?? [];
+  const cover = draft.cover ?? was.cover ?? (script ? { title: script.title, blurb: script.cover.blurb, concept: script.cover.concept } : null);
+  const back = draft.back ?? was.back ?? script?.back.concept ?? "";
 
-  const wordsChanged = !page
-    ? false
-    : page.kind === "page"
-      ? !!draft.panels && !!written && !same(draft.panels, written.panels)
-      : page.kind === "cover"
-        ? !!draft.cover && !same(draft.cover, coverWas)
-        : draft.back !== undefined && draft.back.trim() !== backWas.trim();
+  const wordsChanged = !!page && wordsDiffer(page.kind, draft, was);
   const photos = draft.photos.map((k) => files.list.find((a) => a.key === k)).filter((a) => !!a);
   const photosReady = photos.filter((a) => a.upload);
   const waiting = photos.some((a) => !a.upload && !a.error);
@@ -125,44 +119,71 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
   const changed = wordsChanged || !!note || photosReady.length > 0;
   const lostMarks = marks.length > 0 && !note;
   // A photo, or panels added or taken away, means the page is laid out and drawn again rather than touched up.
-  const redrawn = photosReady.length > 0 || (page?.kind === "page" && !!draft.panels && !!written && draft.panels.length !== written.panels.length);
+  const redrawn = photosReady.length > 0 || (!!page && panelsMoved(page.kind, draft, was));
 
   const setPanels = (next: ScriptPanel[]) => change({ panels: next });
   const editPanel = (index: number, patch: Partial<ScriptPanel>) => setPanels(panels.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   const cast = script?.characters.map((c) => c.name) ?? [];
+
+  // On someone else's locked comic, a change goes into a copy made at that moment.
+  const target = () => changeTarget(comic.id, copying);
+  /** A change went through. When it went into a copy, the other sheets' unsent changes go there too. */
+  const landed = (fresh: Comic, copied: boolean, sent?: string) => {
+    if (!copied) return onChanged(fresh);
+    carryDrafts(comic, fresh, sent);
+    onCopied(fresh);
+  };
 
   const apply = async () => {
     if (!page || sending || busy || waiting || lostMarks) return;
     setSending(true);
     setError(null);
     try {
-      const body: Record<string, unknown> = {};
-      if (note) {
-        body.prompt = note;
-        body.marks = marks;
-      }
-      if (wordsChanged && page.kind === "page") body.panels = draft.panels;
-      if (wordsChanged && page.kind === "cover") body.cover = draft.cover;
-      if (wordsChanged && page.kind === "back") body.back = draft.back;
-      if (photosReady.length) body.uploads = photosReady.map((a) => a.upload);
-      if (admin && model[0]) body.artist = model[0];
-      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${comic.id}/pages/${page.id}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+      const { comic: fresh, copied } = await sendDraft({
+        comic,
+        page,
+        draft,
+        written: was,
+        copying,
+        marks,
+        uploads: photosReady.map((a) => a.upload).filter((u) => !!u),
+        artist: admin ? model[0] : undefined,
       });
       for (const a of photos) files.remove(a.key);
-      setDrafts((all) => {
-        const rest = { ...all };
-        delete rest[key];
-        return rest;
-      });
       onClearMarks();
-      onChanged(fresh);
+      landed(fresh, copied, page.id);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
       setSending(false);
+    }
+  };
+  // The text boxes on the page send their changes the same way (see LetterLayer).
+  const applyRef = useRef(apply);
+  useEffect(() => {
+    applyRef.current = apply;
+  });
+  useEffect(() => {
+    const go = () => void applyRef.current();
+    window.addEventListener("edit-apply", go);
+    return () => window.removeEventListener("edit-apply", go);
+  }, []);
+
+  const setLocked = async (locked: boolean) => {
+    if (locking) return;
+    setLocking(true);
+    setError(null);
+    try {
+      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${comic.id}/lock`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ locked }),
+      });
+      onChanged(fresh);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setLocking(false);
     }
   };
 
@@ -174,7 +195,8 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
     setAdding(true);
     setError(null);
     try {
-      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${comic.id}/extend`, {
+      const { id, copied } = await target();
+      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${id}/extend`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -186,7 +208,7 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
       });
       for (const a of morePhotos) files.remove(a.key);
       setMore({ count: more.count, note: "", photos: [] });
-      onChanged(fresh);
+      landed(fresh, copied);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -198,9 +220,10 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
     if (!page || busy) return;
     setError(null);
     try {
-      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${comic.id}/pages/${page.id}`, { method: "DELETE" });
+      const { id, copied } = await target();
+      const { comic: fresh } = await api<{ comic: Comic }>(`/api/comics/${id}/pages/${page.id}`, { method: "DELETE" });
       setConfirming(false);
-      onChanged(fresh);
+      landed(fresh, copied);
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -256,12 +279,23 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
         <button type="button" onClick={onNext} disabled={!canNext} aria-label="Next page" title="Next page" className={round}>
           <IconNext size={18} />
         </button>
+        <button type="button" onClick={onBoard} aria-label="Open the board: the whole comic as connected cards" title="Board: the whole comic as connected cards" className={round}>
+          <IconBoard size={18} />
+        </button>
         <button type="button" onClick={onClose} aria-label="Done editing" title="Done editing" className={round}>
           <IconClose size={18} />
         </button>
       </header>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-4">
+        {copying && (
+          <p className="flex items-start gap-2 rounded-lg bg-ink/5 px-3 py-2 text-[13px] leading-snug">
+            <span className="mt-0.5 shrink-0">
+              <IconLock size={15} />
+            </span>
+            <span>Its maker locked this comic. Change anything you like: it goes into a copy that is yours, and this one stays as it is.</span>
+          </p>
+        )}
         {busy && (
           <p className="rounded-lg bg-ink/5 px-3 py-2 text-[13px] leading-snug">
             {pending ? "This page is being drawn." : "The comic is being drawn."} Keep writing; your changes can go in as soon as it finishes.
@@ -330,7 +364,7 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
           </section>
         )}
 
-        {page && loaded?.id !== comic.id && <p className="text-[13px] text-mute">Fetching the words…</p>}
+        {page && !loaded && <p className="text-[13px] text-mute">Fetching the words…</p>}
 
         {page?.kind === "page" && written && (
           <section>
@@ -553,6 +587,28 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
           />
         </section>
 
+        {mine && (
+          <section className="flex items-center gap-3 border-t border-line pt-4">
+            <span className="shrink-0 text-ink">
+              <IconLock size={18} open={!comic.locked} />
+            </span>
+            <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-mute">
+              {comic.locked ? "Locked. Others can read it and change a copy of their own; this one only changes for you." : "Anyone can change this comic. Lock it and they change a copy instead."}
+            </p>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!!comic.locked}
+              aria-label="Lock this comic"
+              onClick={() => void setLocked(!comic.locked)}
+              disabled={locking}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${comic.locked ? "bg-ink" : "bg-ink/15"}`}
+            >
+              <span className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-paper shadow transition-transform ${comic.locked ? "translate-x-5" : ""}`} />
+            </button>
+          </section>
+        )}
+
         <section className="flex flex-wrap items-center gap-1 border-t border-line pt-3">
           {page?.kind === "page" &&
             (confirming ? (
@@ -571,7 +627,7 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
                 Remove this page
               </button>
             ))}
-          {!confirming && (
+          {!confirming && !copying && (
             <button type="button" onClick={onRemoveComic} disabled={busy} className={`${soft} ml-auto`}>
               Remove comic
             </button>
@@ -593,14 +649,16 @@ export function EditPanel({ ref, comic, page, info, admin, docked, marks, onUndo
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink font-mono text-[12px] uppercase tracking-[0.16em] text-paper transition-opacity disabled:opacity-35"
           >
             <IconRedraw size={17} />
-            {busy ? "Drawing" : sending ? "Sending" : waiting ? "Sending photo" : changed ? "Apply and redraw" : "Redraw this page"}
+            {busy ? "Drawing" : sending ? (copying ? "Making your copy" : "Sending") : waiting ? "Sending photo" : copying ? (changed ? "Apply to my copy" : "Redraw in my copy") : changed ? "Apply and redraw" : "Redraw this page"}
           </button>
           <p className="mt-1.5 text-center text-[12px] text-mute">
             {busy
               ? "It can be changed again as soon as this finishes."
               : lostMarks
                 ? "Say what should change where you marked, or undo the mark."
-                : redrawn
+                : copying
+                  ? "A copy is made for you first. The original is not touched."
+                  : redrawn
                   ? "The page is drawn again, around what you added."
                   : changed
                     ? "Only what you changed is redone; the rest of the page stays."

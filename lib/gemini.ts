@@ -87,6 +87,9 @@ export function describeError(error: unknown): string {
 
 /** Worth trying again later: rate limits, server hiccups, timeouts. */
 export function isTransient(error: unknown): boolean {
+  // An error that already knows (see DrawError in ./draw.ts) is believed.
+  const known = (error as { retryable?: unknown })?.retryable;
+  if (typeof known === "boolean") return known;
   if (isBillingError(error)) return false;
   const status = statusOf(error);
   const name = (error as Error)?.name;
@@ -181,6 +184,69 @@ export async function generateJson<T>(options: {
   throw lastError;
 }
 
+/** The JSON object in a model's answer: bare, in a code fence, or with words around it. Null when there is none. */
+export function looseJson(raw: string | null | undefined): Record<string, unknown> | null {
+  const text = (raw ?? "").trim();
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed: unknown = JSON.parse(text.slice(start, end + 1));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One short question answered in JSON, for helpers that must never hold a
+ * comic up (see ./research.ts): the lightest model first, no automatic
+ * retries, and a hard limit on the whole call. With `search`, the model may
+ * look things up with Google Search first; the shape of the answer is then
+ * asked for in words (`system` must describe it), since not every model takes
+ * a response schema together with a tool.
+ */
+export async function askJson(options: {
+  prompt: string;
+  system: string;
+  schema: Record<string, unknown>;
+  timeoutMs: number;
+  search?: boolean;
+}): Promise<Record<string, unknown>> {
+  const until = Date.now() + options.timeoutMs;
+  let lastError: unknown = new TimeoutError("No time to ask.");
+  for (const model of [...MODELS.text].reverse()) {
+    const left = until - Date.now();
+    if (left < 1500) break;
+    try {
+      const interaction = await withTimeout(
+        "Asking",
+        gemini().interactions.create(
+          {
+            model,
+            input: asInput([text(options.prompt)]),
+            system_instruction: options.system,
+            ...(options.search
+              ? { tools: [{ type: "google_search" as const }] }
+              : { response_format: { type: "text" as const, mime_type: "application/json", schema: options.schema } }),
+            store: false,
+          },
+          // The SDK would otherwise wait out rate limits by itself, for half a minute.
+          { maxRetries: 0, timeout: left, signal: AbortSignal.timeout(left) },
+        ),
+        left,
+      );
+      const answer = looseJson(interaction.output_text);
+      if (answer) return answer;
+      lastError = new Error(`The model did not answer in JSON (status: ${interaction.status ?? "unknown"}).`);
+    } catch (error) {
+      // Each model has its own allowance: one refusing does not mean the next will.
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 /** One attempt at drawing with a Gemini image model, using this server's Gemini key. */
 export async function generateImage(options: {
   parts: Part[];
@@ -248,4 +314,42 @@ export async function deleteFile(name: string): Promise<void> {
   } catch {
     // Uploaded files expire on their own after two days; nothing to do.
   }
+}
+
+/**
+ * One question about pictures, answered in JSON, for helpers that must never
+ * hold the editor up (see ./letters.ts): the lightest model first, no
+ * automatic retries, and a hard limit on the whole call.
+ */
+export async function seeJson(options: { parts: Part[]; system: string; schema: Record<string, unknown>; timeoutMs: number }): Promise<Record<string, unknown>> {
+  const until = Date.now() + options.timeoutMs;
+  let lastError: unknown = new TimeoutError("No time to look.");
+  for (const model of [...MODELS.text].reverse()) {
+    const left = until - Date.now();
+    if (left < 3000) break;
+    try {
+      const interaction = await withTimeout(
+        "Looking",
+        gemini().interactions.create(
+          {
+            model,
+            input: asInput(options.parts),
+            system_instruction: options.system,
+            response_format: { type: "text" as const, mime_type: "application/json", schema: options.schema },
+            // The page may show someone's own photos: do not keep it server-side.
+            store: false,
+          },
+          { maxRetries: 0, timeout: left, signal: AbortSignal.timeout(left) },
+        ),
+        left,
+      );
+      const answer = looseJson(interaction.output_text);
+      if (answer) return answer;
+      lastError = new Error(`The model did not answer in JSON (status: ${interaction.status ?? "unknown"}).`);
+    } catch (error) {
+      // Each model has its own allowance: one refusing does not mean the next will.
+      lastError = error;
+    }
+  }
+  throw lastError;
 }

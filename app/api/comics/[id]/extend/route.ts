@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { apiKey } from "@/lib/gemini";
 import { fail, selfOrigin } from "@/lib/http";
+import { lockedOut } from "@/lib/maker";
 import { readMaterial } from "@/lib/material";
 import { extendComic, runJob } from "@/lib/pipeline";
 
@@ -18,6 +19,8 @@ export async function POST(request: Request, { params }: Context) {
       return NextResponse.json({ error: "This server cannot write scripts right now." }, { status: 400 });
     }
     const { id } = await params;
+    const refused = await lockedOut(request, id);
+    if (refused) return refused;
     const material = readMaterial(await request.json().catch(() => ({})));
     const { comic, token } = await extendComic(id, material, selfOrigin(request));
     after(() => runJob(id, token));

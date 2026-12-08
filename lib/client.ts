@@ -2,6 +2,7 @@
 // to the studio's API (with the passcode attached when one is set).
 
 import { getEra } from "./eras";
+import { comicOf, keyFor } from "./local";
 import { pageNumber } from "./pages";
 import type { StageFace, StageSheet } from "./stage/types";
 import type { Comic, ComicPage } from "./types";
@@ -114,6 +115,9 @@ export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   // The admin's session, when signed in (only it unlocks choosing models).
   const token = (await import("./session")).accessToken();
   if (token && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`);
+  // The key this device holds for the comic in question, if it made it (see ./local.ts).
+  const maker = keyFor(comicOf(url));
+  if (maker) headers.set("x-maker-key", maker);
   const res = await fetch(url, { ...init, headers });
   const body = (await res.json().catch(() => ({}))) as T & { error?: string; passcode?: boolean };
   if (res.status === 401 && body.passcode) {

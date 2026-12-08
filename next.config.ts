@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
     "/api/comics/[id]/redraw": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/comics/[id]/pages/[pageId]": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/comics/[id]/extend": ["./node_modules/ffmpeg-static/ffmpeg"],
+    // A comic's share film is made by ffmpeg the first time it is asked for.
+    "/api/comics/[id]/film": ["./node_modules/ffmpeg-static/ffmpeg"],
     // Share cards letter titles in the masthead face.
     "/api/og/[id]": ["./assets/**"],
     "/opengraph-image": ["./assets/**", "./public/og-art.jpg"],

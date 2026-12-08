@@ -1,8 +1,8 @@
 // Every prompt the studio sends: the writer's brief that turns sources into a
 // script, and the art direction for each kind of sheet.
 
-import { BRAND } from "./brand";
-import { IMPRINT, type Era } from "./eras";
+import type { Era } from "./eras";
+import { cameraLine, isDirected, pageLayout, SHOT_ANGLES, SHOT_SIZES } from "./shots";
 import type { ComicScript, ScriptPage } from "./types";
 
 export function pageRange(
@@ -23,27 +23,51 @@ export function pageRange(
   return { min: 4, max: 4 };
 }
 
+/**
+ * How a film-maker would shoot it, in plain words: the craft is borrowed, never
+ * anyone's characters, titles or look. The writer picks a shot for every panel
+ * (see lib/shots.ts); the page prompt hands each one to the artist.
+ */
+const FILM_GRAMMAR = [
+  "- Direct it like a film shot on location. Every panel is one deliberate camera set-up, given in three fields:",
+  "  `size`, how much the frame takes in: extreme wide (the whole place, people tiny in it), wide (whole figures with the place all around them), medium (waist up), close (one face), extreme close (one detail filling the frame: eyes, a hand, an object, a sign, a clock).",
+  "  `angle`, where the camera stands: eye level; low (near the ground, looking up); high (above, looking down); overhead (straight down, like a map); over the shoulder (behind one character, looking at what they face); point of view (through a character's own eyes).",
+  "  `purpose`, what the frame is for, in a few plain words: establish the place, reveal, reaction, insert, build tension, the big moment, a quiet beat, page-turn.",
+  "- Open the book, and every new scene or place, on an establishing shot: an extreme wide or wide panel that shows where we are, the time of day and the weather, and makes the place feel big and real, before anyone speaks. Come back to a wide whenever the reader could lose track of where everyone is.",
+  "- Never give two neighbouring panels the same `size`, and keep changing the `angle`. Cut the way a film editor cuts: wide to close, high to low, a face to the thing that face is looking at.",
+  "- Use scale: a small figure against a huge place. Use silhouettes, and strong light that comes from something in the scene (street lamps, a lit sign, headlights, a window, a phone screen, fire); say in `action` where the light comes from.",
+  "- Low angles when someone has the power or the moment is awesome; high angles when someone is small, lost or in danger.",
+  "- Build tension with cut-aways and inserts: extreme close panels of hands, objects, signs, clocks, feet, a door handle. Most pages have at least one.",
+  "- Give the biggest moment of the book room: a splash, meaning a page of one to three panels where that moment is an extreme wide or wide panel. Let a quiet panel or two breathe just before a loud one, so it lands.",
+  "- End every page on a beat that makes the reader turn it: a question, a threat arriving, a reveal half seen. The last page ends on the payoff.",
+  "- Panels are sized by their shot when the page is drawn: extreme wide and wide panels run the full width of the page, closer ones share a row. Choose sizes knowing that.",
+  "- The camera serves the story. What the person asked for comes first: their events, their people, their places. Use this grammar to tell it well, never to replace it.",
+];
+
 export function scriptSystem(era: Era, range: { min: number; max: number }, hasVideo: boolean): string {
   const count = range.min === range.max ? `exactly ${range.min}` : `between ${range.min} and ${range.max}`;
   return [
-    `You are a veteran comic book writer and editor at ${IMPRINT}. You turn whatever you are handed (notes, photos, documents, web pages, audio, video) into the full script for one complete, self-contained comic book issue.`,
+    `You are a veteran comic book writer and editor. You turn whatever you are handed (notes, photos, documents, web pages, audio, video) into the full script for one complete, self-contained comic book issue.`,
     "",
     `The book is being made in this tradition: ${era.name} (${era.years}). ${era.blurb} Write the narration, pacing and dialogue the way books of that kind were written.`,
     "",
     "Rules for the script:",
     range.max === 0
       ? "- This is a SINGLE: write NO interior pages (`pages` is an empty list). Put the whole story into one strong cover image and its back cover, and still write the full cast."
-      : `- Write ${count} interior story pages, each with 3 to 6 panels. Vary the panel count from page to page.`,
+      : `- Write ${count} interior story pages, each with 3 to 6 panels (a splash page has 1 to 3). Vary the panel count from page to page.`,
     "- Stay faithful to the source material. Use the real events, places, objects and words in it. Do not invent a different story when one is already there; heighten what is there.",
     hasVideo
       ? "- A video was supplied. Adapt the ENTIRE video from its first second to its last, in order, spread evenly across the pages; do not stop partway and do not skip its ending. Give every panel a `timestamp`: the second of the video that panel is drawn from. Timestamps must be real moments that are actually in the video and must increase through the book. Lift dialogue from what is actually said, trimmed to fit."
       : "- No video was supplied, so leave every `timestamp` out.",
     "- Characters: list everyone who appears. `look` is a drawing brief an artist can follow on every page: age range, build, hair, skin tone, face, and the exact clothes with colours. Use names given by the user or spoken in the source; if a real person is unnamed, give them a short descriptive nickname instead of guessing a name." +
       (hasVideo ? " For each character give the `timestamp` where they are seen most clearly, facing the camera." : ""),
-    "- Each panel: `shot` is the camera (e.g. 'wide establishing shot', 'low-angle close-up'); `action` is what is drawn, in one or two concrete sentences that name who is in it.",
+    ...FILM_GRAMMAR,
+    "- Each panel's `action` is what is drawn, in one or two concrete sentences that name who is in it, where they are in the frame and what of the place is seen around them.",
     "- Dialogue is short enough to letter: at most two balloons per panel, at most 14 words per balloon. Captions at most 16 words. Sound effects one word. Many panels should have no caption at all.",
     "- `title` is the masthead: 1 to 4 punchy words in capitals. `tagline` is a cover line of at most 8 words. `logline` is one sentence.",
-    "- `cover.concept` describes one single iconic image, not a collage and not a panel grid. `cover.blurb` is a cover blurb of at most 6 words.",
+    "- `setting` is the world of the story as an artist needs it: the place, its architecture and layout, the time of day, the season, the weather and the light.",
+    "- When researched background on a real place or event is given, treat it as true and use it: stage the scenes in what is really there, so someone who knows the place would recognise it. Describe shops and businesses by what they are, never by brand name. Never quote the background or mention that anything was looked up.",
+    "- `cover.concept` describes one single iconic image, not a collage and not a panel grid: say how wide the view is and where the camera stands, and let the place be seen behind the figures. `cover.blurb` is a cover blurb of at most 6 words.",
     `- \`back.concept\` describes the back cover. For this kind of book that is: ${era.back}`,
     "- Tell it with the storytelling craft of the greatest comics ever made: a strong hook, rising stakes, cinematic beats, big splash moments and a payoff. Every page is story: no advertisements, product plugs or promotional pages anywhere, and `back.concept` is story too.",
     "- Keep it suitable for a general audience. No real brand logos and no existing comic characters.",
@@ -57,7 +81,11 @@ export function cleanTitle(raw: unknown): string | undefined {
   return tidy || undefined;
 }
 
-export function scriptRequest(prompt: string, notes: string[], title?: string, layout = ""): string {
+/**
+ * `research` is background on the real places and events the idea names (see
+ * lib/research.ts): facts for the writer, never shown to readers.
+ */
+export function scriptRequest(prompt: string, notes: string[], title?: string, layout = "", research = ""): string {
   return [
     title ? `The title is fixed: "${title}". Use it exactly as \`title\`.\n` : "",
     prompt.trim()
@@ -66,13 +94,14 @@ export function scriptRequest(prompt: string, notes: string[], title?: string, l
         ? "The person gave no written story: build one out of their layout below and the material above."
         : "The person gave no written direction: make the best comic you can out of the material above. If there is nothing above but a title, invent the story that title promises.",
     layout ? `\n${layout}` : "",
+    research ? `\n${research}` : "",
     notes.length ? `\nNotes about the material:\n- ${notes.join("\n- ")}` : "",
     "\nWrite the script now.",
   ].join("\n");
 }
 
 /** Asking for more pages of a comic that already exists. */
-export function continuationRequest(script: ComicScript, prompt: string, notes: string[]): string {
+export function continuationRequest(script: ComicScript, prompt: string, notes: string[], research = ""): string {
   const so = script.pages.map((page, i) => `Page ${i + 1}: ${page.summary}`).join("\n");
   return [
     `This comic already exists: "${script.title}". ${script.logline}`,
@@ -84,6 +113,7 @@ export function continuationRequest(script: ComicScript, prompt: string, notes: 
     prompt.trim()
       ? `What the person asked for next:\n${prompt.trim()}`
       : "The person gave no direction for these pages: carry the story on from where it stops, raise the stakes, and land a new payoff.",
+    research,
     notes.length ? `Notes about the material:\n- ${notes.join("\n- ")}` : "",
     "\nWrite the new pages now.",
   ]
@@ -127,7 +157,9 @@ export function scriptSchema(range: { min: number; max: number }, hasVideo: bool
               items: {
                 type: "object",
                 properties: {
-                  shot: str,
+                  size: { type: "string", enum: [...SHOT_SIZES] },
+                  angle: { type: "string", enum: [...SHOT_ANGLES] },
+                  purpose: str,
                   action: str,
                   dialogue: {
                     type: "array",
@@ -141,7 +173,7 @@ export function scriptSchema(range: { min: number; max: number }, hasVideo: bool
                   sfx: str,
                   ...stamp,
                 },
-                required: hasVideo ? ["shot", "action", "dialogue", "timestamp"] : ["shot", "action", "dialogue"],
+                required: ["size", "angle", "purpose", "action", "dialogue", ...(hasVideo ? ["timestamp"] : [])],
               },
             },
           },
@@ -166,11 +198,19 @@ const DYNAMIC =
 const TEXT_RULES =
   "Spell every word exactly as written here and letter nothing else: no extra captions, no artist signature, no watermark, no credits, no real company names or logos.";
 
+/** These books have no publisher. Said plainly, because cover furniture invites an image model to invent one. */
+export const NO_PUBLISHER =
+  "NO PUBLISHER: this book has no publisher. Do not letter any publisher, imprint, studio or company name, initials, logo or slogan anywhere, real or invented. Where a book of this kind would carry a publisher's mark, leave plain colour or let the art run through.";
+
+/** Pages whose panels carry chosen shots: the artist composes each one as written. */
+const CAMERA =
+  "CAMERA: each panel below begins with its shot. Compose it exactly so: the size and the angle are instructions, not suggestions. A wide shot is really wide, with small figures in a big, deep, detailed place; a close shot is really close. No two neighbouring panels may be framed alike. Light every panel from something in the scene, use silhouette and deep shadow where they tell the story, and let a quiet panel be still.";
+
 function cast(script: ComicScript): string {
   return script.characters.map((c) => `- ${c.name}: ${c.look}`).join("\n");
 }
 
-export function referenceNote(hasLikeness: boolean, hasScene: boolean, hasAnchor: boolean, hasPlaced = false): string {
+export function referenceNote(hasLikeness: boolean, hasScene: boolean, hasAnchor: boolean, hasPlaced = false, hasPlace = false): string {
   const lines: string[] = [];
   if (hasAnchor) {
     lines.push(
@@ -192,13 +232,19 @@ export function referenceNote(hasLikeness: boolean, hasScene: boolean, hasAnchor
       "References labelled PLACED are photos the maker chose for this very sheet. Build the sheet around them: the people, place, objects and moment in them are what it shows, composed the way the photo is, redrawn completely in the comic's style.",
     );
   }
-  if (hasLikeness || hasScene || hasPlaced) {
+  if (hasPlace) {
+    lines.push(
+      "References labelled PLACE are real photographs of the real place this story happens in. Take the place from them (its buildings, streets, street furniture, lights and signature sights) so someone who knows it would recognise it, redrawn completely in the comic's style. Do not copy any people, vehicles, shop names or logos in them. The time of day, weather and season come from the script, not from the photograph.",
+    );
+  }
+  if (hasLikeness || hasScene || hasPlaced || hasPlace) {
     lines.push("Never paste, trace or collage a photograph into the art: everything is drawn.");
   }
   return lines.join(" ");
 }
 
-export function coverPrompt(script: ComicScript, era: Era, issue: number, refs: string): string {
+/** `place` (here and below): what a real place in the story looks like, in plain words; see `placeNote` in lib/research.ts. */
+export function coverPrompt(script: ComicScript, era: Era, issue: number, refs: string, place = ""): string {
   return [
     `Draw the FRONT COVER of a comic book. Portrait, 2:3. ${FLAT_SCAN}`,
     "",
@@ -207,13 +253,14 @@ export function coverPrompt(script: ComicScript, era: Era, issue: number, refs: 
     "",
     `COVER DESIGN: ${era.cover}`,
     `- Masthead title, large and perfectly legible: "${script.title}"`,
-    `- Publisher mark, small, in a corner: a solid black box with the letters "${IMPRINT}" in heavy white type, and beside or under it in tiny capitals "${BRAND.line}"`,
     `- Issue number: "#${issue}"`,
     script.cover.blurb ? `- One cover blurb, only if this kind of cover carries one: "${script.cover.blurb}"` : "",
+    NO_PUBLISHER,
     "",
     `COVER IMAGE: ${script.cover.concept}`,
     DYNAMIC,
     `The story: ${script.logline} Setting: ${script.setting}`,
+    place,
     "",
     "CHARACTERS:",
     cast(script),
@@ -225,26 +272,17 @@ export function coverPrompt(script: ComicScript, era: Era, issue: number, refs: 
     .join("\n");
 }
 
-function layoutHint(count: number): string {
-  switch (count) {
-    case 1: return "a single full-page splash panel";
-    case 2: return "two stacked wide panels";
-    case 3: return "three tiers, each one wide panel";
-    case 4: return "a two-by-two grid, or one wide panel above three narrow ones";
-    case 5: return "a wide establishing panel on top, then two rows of two";
-    default: return "three tiers of two panels each";
-  }
-}
-
 export function pagePrompt(
   script: ComicScript,
   page: ScriptPage,
   number: number,
   era: Era,
   refs: string,
+  place = "",
 ): string {
   const panels = page.panels.map((panel, i) => {
-    const lines = [`PANEL ${i + 1} — ${panel.shot}. ${panel.action}`];
+    // The shot leads, so the artist frames the panel before filling it.
+    const lines = [`PANEL ${i + 1} — ${[cameraLine(panel), panel.action].filter(Boolean).join(" ")}`];
     for (const line of panel.dialogue ?? []) {
       if (line.text?.trim()) lines.push(`  Balloon, ${line.speaker}: "${line.text.trim()}"`);
     }
@@ -261,11 +299,13 @@ export function pagePrompt(
     `LETTERING: ${era.lettering}`,
     "",
     DYNAMIC,
-    `LAYOUT: ${page.panels.length} panels, read left to right and top to bottom: ${layoutHint(page.panels.length)}. Clean even gutters between panels and a paper margin around the page. Draw exactly these panels, in this order:`,
+    ...(page.panels.some(isDirected) ? [CAMERA] : []),
+    `LAYOUT: ${pageLayout(page.panels)} Clean even gutters between panels and a paper margin around the page. Draw exactly these panels, in this order:`,
     "",
     panels.join("\n\n"),
     "",
     `Setting: ${script.setting}`,
+    ...(place ? [place] : []),
     "CHARACTERS (draw them the same way in every panel):",
     cast(script),
     "",
@@ -274,7 +314,7 @@ export function pagePrompt(
   ].join("\n");
 }
 
-export function backPrompt(script: ComicScript, era: Era, refs: string): string {
+export function backPrompt(script: ComicScript, era: Era, refs: string, place = ""): string {
   return [
     `Draw the BACK COVER of the comic book "${script.title}". Portrait, 2:3. ${FLAT_SCAN}`,
     "",
@@ -286,7 +326,9 @@ export function backPrompt(script: ComicScript, era: Era, refs: string): string 
     DYNAMIC,
     `Extra detail for the back: ${script.back.concept}`,
     `It belongs to the world of this story: ${script.logline}`,
-    `${era.back} Keep the back-cover furniture small so the scene carries it. The only publisher name anywhere on it is the "${IMPRINT}" mark (a solid black box with "${IMPRINT}" in heavy white type) with "${BRAND.line}" in tiny capitals, small, at the bottom.`,
+    ...(place ? [place] : []),
+    `${era.back} Keep the back-cover furniture small so the scene carries it.`,
+    NO_PUBLISHER,
     "",
     refs,
     "Keep any text short and perfectly legible. No real company names or logos, no watermark, no signature.",
@@ -294,7 +336,7 @@ export function backPrompt(script: ComicScript, era: Era, refs: string): string 
 }
 
 /** One wide promotional piece for the comic's share link. */
-export function sharePrompt(script: ComicScript, era: Era, issue: number): string {
+export function sharePrompt(script: ComicScript, era: Era, issue: number, place = ""): string {
   return [
     `Draw a wide LANDSCAPE promotional banner, 3:2, for the comic book "${script.title}" #${issue}, as if it were a poster on a comic shop wall announcing the issue. ${FLAT_SCAN}`,
     "",
@@ -305,9 +347,10 @@ export function sharePrompt(script: ComicScript, era: Era, issue: number): strin
     "COMPOSITION: the hero moment of this story staged wide and cinematic, characters large on the left two thirds, matching the attached front cover exactly (same characters, costumes, colours and drawing style). Leave calm space on the right third for the title.",
     `- The title, huge and perfectly legible, in the same masthead lettering as the cover: "${script.title}"`,
     script.tagline ? `- One short line under it: "${script.tagline}"` : "",
-    `- The publisher mark, small: a solid black box with "${IMPRINT}" in heavy white type, and "${BRAND.line}" in tiny capitals`,
+    NO_PUBLISHER,
     "",
     `The story: ${script.logline} Setting: ${script.setting}`,
+    place,
     "CHARACTERS:",
     cast(script),
     "",

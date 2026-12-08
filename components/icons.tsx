@@ -65,6 +65,14 @@ export const IconSave = (p: IconProps) => (
   </Icon>
 );
 
+/** A strip of film, for the comic's looping share film. */
+export const IconFilm = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="14" height="12" rx="2" />
+    <path d="M6.5 4v12M13.5 4v12M3 8h3.5M3 12h3.5M13.5 8H17M13.5 12H17" />
+  </Icon>
+);
+
 export const IconShare = (p: IconProps) => (
   <Icon {...p}>
     <path d="M10 12.5v-9M6.5 7 10 3.5 13.5 7" />
@@ -149,5 +157,23 @@ export const IconPhoto = (p: IconProps) => (
     <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />
     <circle cx="7.6" cy="8.4" r="1.2" />
     <path d="M4 14l3.6-3.4 2.6 2.2 2.4-2.6 3.4 3.6" />
+  </Icon>
+);
+
+/** A padlock: closed, or open with its shackle swung free. */
+export const IconLock = ({ open, ...p }: IconProps & { open?: boolean }) => (
+  <Icon {...p}>
+    <rect x="4.5" y="9" width="11" height="7.5" rx="1.6" />
+    <path d={open ? "M7 9V6.6a3 3 0 0 1 5.8-1" : "M7 9V6.6a3 3 0 0 1 6 0V9"} />
+  </Icon>
+);
+
+/** A board: three cards joined by wires. */
+export const IconBoard = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="2.5" y="7.5" width="5" height="5" rx="1" />
+    <rect x="12.5" y="3" width="5" height="5" rx="1" />
+    <rect x="12.5" y="12" width="5" height="5" rx="1" />
+    <path d="M7.5 10c2.6 0 2.4-4.5 5-4.5M7.5 10c2.6 0 2.4 4.5 5 4.5" />
   </Icon>
 );

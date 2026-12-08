@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { FILM, filmUrl } from "./film";
 import { comicPath, parseComicPath, shareMeta } from "./share";
 import type { Comic } from "./types";
 
@@ -26,8 +27,28 @@ test("shareMeta prefers the painted poster and is always absolute", () => {
   expect(shareMeta(comic()).image).toBe("https://comics.inchipala.com/api/og/x");
 });
 
+test("a comic with two drawn sheets unfurls with its own looping film, and one without has none", () => {
+  const drawn = (id: string, kind: "cover" | "page") => ({
+    id,
+    kind,
+    status: "ready" as const,
+    urls: { full: `/api/files/comics/x/${id}.r1.png`, w1280: `/api/files/comics/x/${id}.r1.w1280.jpg`, w640: "", w320: "" },
+  });
+  expect(shareMeta(comic()).film).toBeNull();
+  expect(shareMeta(comic({ pages: [drawn("cover", "cover")] })).film).toBeNull();
+  const made = comic({ pages: [drawn("cover", "cover"), drawn("page-01", "page")] });
+  const film = shareMeta(made).film;
+  // An address of its own, absolute, that changes when a sheet is redrawn; and the film's shape, for the player.
+  expect(film?.url).toBe(`https://comics.inchipala.com${filmUrl(made)}`);
+  expect(film?.url).toMatch(/\/api\/comics\/x\/film\?v=[a-z0-9]+$/);
+  expect(film).toMatchObject({ width: FILM.width, height: FILM.height });
+});
+
 test("shareMeta words the card", () => {
   const meta = shareMeta(comic());
   expect(meta.title).toBe("CAT PATROL");
   expect(meta.description).toContain("Nine lives");
+  // The site is named by its address, with no publisher mark or slogan.
+  expect(meta.description).toContain("A comic made on comics.inchipala.com.");
+  expect(meta.description).not.toMatch(/\bBRN\b|HOT COMIC/);
 });

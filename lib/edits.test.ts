@@ -91,3 +91,14 @@ test("a back cover change says what it shows now", () => {
   expect(backChange("the harbour", "the harbour")).toBe("");
   expect(backChange("the harbour", "the lighthouse at night")).toBe("The back cover now shows: the lighthouse at night");
 });
+
+test("a panel's chosen shot survives an edit of its words; made-up shots are dropped", () => {
+  const panels = cleanPanels([
+    { shot: "Wide shot, low angle", size: "wide", angle: "low", purpose: "  establish the pier ", action: "The pier.", dialogue: [] },
+    { shot: "close-up", size: "gigantic", angle: 7, purpose: 3, action: "A face.", dialogue: [] },
+  ]);
+  expect(panels).toEqual([
+    { shot: "Wide shot, low angle", size: "wide", angle: "low", purpose: "establish the pier", action: "The pier.", dialogue: [] },
+    { shot: "close-up", action: "A face.", dialogue: [] },
+  ]);
+});

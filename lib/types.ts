@@ -48,7 +48,14 @@ export interface ScriptLine {
 }
 
 export interface ScriptPanel {
+  /** The camera in words, e.g. "Extreme wide shot, high angle". Older scripts have only this, free-worded. */
   shot: string;
+  /** How much the frame takes in (see lib/shots.ts). */
+  size?: "extreme wide" | "wide" | "medium" | "close" | "extreme close";
+  /** Where the camera stands. */
+  angle?: "eye level" | "low" | "high" | "overhead" | "over the shoulder" | "point of view";
+  /** What the frame is for: establish the place, reveal, insert, reaction, the big moment… */
+  purpose?: string;
   action: string;
   dialogue: ScriptLine[];
   caption?: string;
@@ -84,12 +91,19 @@ export interface ComicRef {
   /** Storage path, under the comic's private folder. */
   file: string;
   label: string;
-  /** likeness: who someone is. scene: what one moment looked like. placed: a photo the maker put on one sheet. */
-  role: "likeness" | "scene" | "placed";
+  /**
+   * likeness: who someone is. scene: what one moment looked like. placed: a photo the maker put on one sheet.
+   * place: a real photograph of a real place the story names, found by research (see lib/places.ts).
+   */
+  role: "likeness" | "scene" | "placed" | "place";
   /** Older stills only: the story page (1-based, as numbered when made) a scene belongs to. */
   page?: number;
   /** The sheet this belongs to, by page id ("cover", "page-03", "back"). */
   sheet?: string;
+  /** Place photos only: the place it shows, and where the photograph came from (its page, licence and author). */
+  place?: string;
+  source?: string;
+  credit?: string;
 }
 
 export type ComicStatus = "generating" | "ready" | "failed";
@@ -134,6 +148,10 @@ export interface Comic {
   canRedraw?: boolean;
   /** The highest story page id ever used, so a removed page's id is never reused. */
   pageSeq?: number;
+  /** Its maker locked it: everyone can read it, only the maker changes it, and anyone else changes a copy. */
+  locked?: boolean;
+  /** The comic this one was copied from, when it began as a copy. */
+  copyOf?: string;
 }
 
 /** What the maker said about one sheet when laying the book out. */

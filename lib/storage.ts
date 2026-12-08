@@ -10,6 +10,7 @@
 // Sheets reach browsers through /api/files, which the CDN caches for good.
 
 import { del, get, put } from "@vercel/blob";
+import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -67,7 +68,7 @@ export async function readJson<T>(p: string): Promise<JsonRead<T> | null> {
   if (storageKind() === "local") {
     try {
       const raw = await readFile(localPath(p), "utf8");
-      return { data: JSON.parse(raw) as T, etag: String(raw.length) + raw.slice(-32) };
+      return { data: JSON.parse(raw) as T, etag: createHash("sha1").update(raw).digest("hex") };
     } catch {
       return null;
     }
@@ -79,20 +80,38 @@ export async function readJson<T>(p: string): Promise<JsonRead<T> | null> {
   return { data: JSON.parse(raw) as T, etag: result.blob.etag };
 }
 
+// Local writes to one file take turns. Two requests writing the same record at
+// the same moment (two comics started together, say) would otherwise share a
+// temporary file, and both pass the `ifMatch` check before either had written.
+const turns = new Map<string, Promise<void>>();
+let writes = 0;
+
+function inTurn(key: string, work: () => Promise<void>): Promise<void> {
+  const run = (turns.get(key) ?? Promise.resolve()).then(work);
+  const settled = run.catch(() => undefined);
+  turns.set(key, settled);
+  void settled.then(() => {
+    if (turns.get(key) === settled) turns.delete(key);
+  });
+  return run;
+}
+
 export async function writeJson(p: string, data: unknown, options: { ifMatch?: string } = {}): Promise<void> {
   const body = JSON.stringify(data, null, 2);
   if (storageKind() === "local") {
     const target = localPath(p);
-    if (options.ifMatch) {
-      const current = await readJson(p);
-      if (current && current.etag !== options.ifMatch) throw new WriteConflictError(p);
-    }
-    await mkdir(path.dirname(target), { recursive: true });
-    // Write-then-rename so a reader never sees half a file.
-    const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(tmp, body);
-    await rename(tmp, target);
-    return;
+    return inTurn(target, async () => {
+      // An empty `ifMatch` means "only if it is not there yet".
+      if (options.ifMatch !== undefined) {
+        const current = await readJson(p);
+        if ((current?.etag ?? "") !== options.ifMatch) throw new WriteConflictError(p);
+      }
+      await mkdir(path.dirname(target), { recursive: true });
+      // Write-then-rename so a reader never sees half a file.
+      const tmp = `${target}.${process.pid}.${Date.now()}.${(writes += 1)}.tmp`;
+      await writeFile(tmp, body);
+      await rename(tmp, target);
+    });
   }
   try {
     await put(check(p), body, {

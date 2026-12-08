@@ -2,11 +2,12 @@
 // the difference from the page as written is put into words an artist can
 // follow, so only the lettering (or the one panel) that changed is redrawn.
 
+import { SHOT_ANGLES, SHOT_SIZES } from "./shots";
 import type { ScriptLine, ScriptPage, ScriptPanel } from "./types";
 
 export const MAX_PANELS = 7;
 export const MAX_BALLOONS = 3;
-const LIMITS = { shot: 120, action: 400, speaker: 40, balloon: 160, caption: 200, sfx: 30, summary: 300 };
+const LIMITS = { shot: 120, purpose: 120, action: 400, speaker: 40, balloon: 160, caption: 200, sfx: 30, summary: 300 };
 
 /** One line of typed text: a string, single spaces, clipped. Anything else is empty. */
 export function cleanLine(raw: unknown, limit: number): string {
@@ -28,6 +29,13 @@ export function cleanPanels(raw: unknown): ScriptPanel[] | null {
       if (text && dialogue.length < MAX_BALLOONS) dialogue.push({ speaker: cleanLine(line?.speaker, LIMITS.speaker), text });
     }
     const panel: ScriptPanel = { shot: cleanLine(entry.shot, LIMITS.shot), action, dialogue };
+    // The camera the writer chose stays with the panel while its words are edited.
+    const size = SHOT_SIZES.find((s) => s === entry.size);
+    const angle = SHOT_ANGLES.find((a) => a === entry.angle);
+    const purpose = cleanLine(entry.purpose, LIMITS.purpose);
+    if (size) panel.size = size;
+    if (angle) panel.angle = angle;
+    if (purpose) panel.purpose = purpose;
     const caption = cleanLine(entry.caption, LIMITS.caption);
     const sfx = cleanLine(entry.sfx, LIMITS.sfx);
     if (caption) panel.caption = caption;

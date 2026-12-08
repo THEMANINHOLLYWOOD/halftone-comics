@@ -63,7 +63,8 @@ async function changeIndex(change: (entries: IndexEntry[]) => IndexEntry[]): Pro
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const current = await readIndex();
     try {
-      await writeJson(INDEX, change(current.data), current.etag ? { ifMatch: current.etag } : {});
+      // (With no index yet the version is empty, which asks for "only if still not there".)
+      await writeJson(INDEX, change(current.data), { ifMatch: current.etag });
       shelfMemo = null;
       return;
     } catch (error) {

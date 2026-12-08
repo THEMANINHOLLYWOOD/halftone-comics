@@ -2,6 +2,7 @@
 // unfurls, and a one-tap way to send it. Safe on both server and browser.
 
 import { BRAND } from "./brand";
+import { FILM, filmUrl } from "./film";
 import type { Comic } from "./types";
 
 export const COMIC_ID = /^[a-z0-9][a-z0-9-]{0,95}$/;
@@ -22,13 +23,23 @@ export function parseComicPath(pathname: string): string | null {
 
 const absolute = (path: string) => (/^https?:\/\//.test(path) ? path : `${siteUrl()}${path}`);
 
+export interface ShareMeta {
+  title: string;
+  description: string;
+  image: string;
+  /** The comic's own looping film (see ./film.ts), where a preview plays video. Null until two sheets are drawn. */
+  film: { url: string; width: number; height: number } | null;
+}
+
 /** What a link to this comic unfurls as. */
-export function shareMeta(comic: Comic): { title: string; description: string; image: string } {
+export function shareMeta(comic: Comic): ShareMeta {
   const painted = comic.share?.status === "ready" && comic.share.url ? comic.share.url : null;
+  const film = filmUrl(comic);
   return {
     title: comic.title,
-    description: [comic.tagline, `A comic made on ${BRAND.name}. ${BRAND.tagline}`].filter(Boolean).join(" · "),
+    description: [comic.tagline, `A comic made on ${BRAND.address}. ${BRAND.tagline}`].filter(Boolean).join(" · "),
     image: absolute(painted ?? `/api/og/${comic.id}`),
+    film: film ? { url: absolute(film), width: FILM.width, height: FILM.height } : null,
   };
 }
 

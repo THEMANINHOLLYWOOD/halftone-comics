@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { Mark } from "@/lib/marks";
-
-type Rect = { left: number; top: number; width: number; height: number };
+import { useSheetRect, type SheetRect } from "./useSheetRect";
 
 interface Props {
   /** Where the page sits on screen right now (it eases flat when editing starts). */
-  getRect(): Rect | null;
+  getRect(): SheetRect | null;
   marks: Mark[];
   onChange(marks: Mark[]): void;
+  /** Something else on the page is already saying what to do: keep this layer's own hint to itself. */
+  quiet?: boolean;
 }
 
 const MAX_MARKS = 12;
@@ -18,40 +19,11 @@ const MAX_MARKS = 12;
  * Drawing on the page to point at things: drag a loop around something, or tap
  * a spot. Marks are kept in page fractions so they match the art at any size.
  */
-export function MarkLayer({ getRect, marks, onChange }: Props) {
-  const [rect, setRect] = useState<Rect | null>(null);
+export function MarkLayer({ getRect, marks, onChange, quiet }: Props) {
+  const rect = useSheetRect(getRect);
   const [live, setLive] = useState<Mark | null>(null);
   const drawing = useRef<Mark | null>(null);
   const box = useRef<HTMLDivElement>(null);
-
-  // Follow the page while it settles flat (and on resize).
-  useEffect(() => {
-    let frame = 0;
-    let last = "";
-    const tick = () => {
-      const next = getRect();
-      const key = next ? `${next.left.toFixed(1)},${next.top.toFixed(1)},${next.width.toFixed(1)},${next.height.toFixed(1)}` : "";
-      if (key !== last) {
-        last = key;
-        setRect(next);
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    // Frames can be paused (a background tab, some embedded views); a slow timer keeps the rect right.
-    const timer = setInterval(() => {
-      const next = getRect();
-      const key = next ? `${next.left.toFixed(1)},${next.top.toFixed(1)},${next.width.toFixed(1)},${next.height.toFixed(1)}` : "";
-      if (key !== last) {
-        last = key;
-        setRect(next);
-      }
-    }, 120);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearInterval(timer);
-    };
-  }, [getRect]);
 
   const at = (event: React.PointerEvent): [number, number] | null => {
     const el = box.current;
@@ -130,7 +102,7 @@ export function MarkLayer({ getRect, marks, onChange }: Props) {
           ),
         )}
       </svg>
-      {!marks.length && !live && (
+      {!quiet && !marks.length && !live && (
         <p className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-max rounded-full bg-ink/80 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-paper">
           Circle or tap what to change
         </p>

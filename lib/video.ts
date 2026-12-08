@@ -32,6 +32,11 @@ function ffmpeg(): Promise<string | null> {
   return binary;
 }
 
+/** The ffmpeg to run, or null when this machine has none. */
+export function ffmpegPath(): Promise<string | null> {
+  return ffmpeg();
+}
+
 export async function hasFfmpeg(): Promise<boolean> {
   return (await ffmpeg()) !== null;
 }

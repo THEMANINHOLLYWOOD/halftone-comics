@@ -5,7 +5,7 @@ import { pageLabel } from "@/lib/client";
 import { getEra } from "@/lib/eras";
 import type { Comic, ComicPage } from "@/lib/types";
 import { BuildLine } from "./live/BuildLine";
-import { IconEdit, IconFlip, IconNext, IconPrev, IconSave, IconShare, IconView } from "./icons";
+import { IconEdit, IconFilm, IconFlip, IconNext, IconPrev, IconSave, IconShare, IconView } from "./icons";
 
 interface Props {
   ref?: Ref<HTMLElement>;
@@ -20,6 +20,8 @@ interface Props {
   onFlip(): void;
   onView?: () => void;
   saveHref?: string;
+  /** The comic's own looping film (lib/film.ts), to save and post. */
+  filmHref?: string;
   onShare(): void;
   /** Draw the eye to Share: the visitor's own comic just finished. */
   shareGlow: boolean;
@@ -144,6 +146,14 @@ export function SheetControls({ ref, ...props }: Props) {
             <a href={props.saveHref} download aria-label="Save this page" title="Save this page" className={icon}>
               <IconSave />
             </a>
+          )}
+          {props.filmHref && !busy && (
+            // Where there is room for it: on a phone the row is full.
+            <span className="hidden sm:inline-flex">
+              <a href={props.filmHref} download aria-label="Save this comic as a looping video" title="Save this comic as a looping video" className={icon}>
+                <IconFilm />
+              </a>
+            </span>
           )}
           {!busy && comic.status !== "failed" && (
             <button

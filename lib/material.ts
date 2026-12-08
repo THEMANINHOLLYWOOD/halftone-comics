@@ -1,7 +1,7 @@
 // What someone handed the studio, read safely from a request body. Shared by
 // making a comic and adding pages to one.
 
-import { DEFAULT_ARTIST, MODEL_ID } from "./artists";
+import { DEFAULT_ARTIST, MODEL_ID, publicArtist } from "./artists";
 import { ERAS } from "./eras";
 import { cleanPlan } from "./plan";
 import { cleanTitle } from "./prompts";
@@ -29,7 +29,8 @@ export function readMaterial(raw: unknown, options: { admin?: boolean } = {}): G
     title: cleanTitle(body.title),
     era: ERAS.some((era) => era.id === body.era) ? (body.era as string) : ERAS[0].id,
     pages,
-    artist: options.admin && typeof body.artist === "string" && MODEL_ID.test(body.artist) ? body.artist : DEFAULT_ARTIST,
+    // Everyone chooses between the two houses; only the admin picks any model.
+    artist: options.admin && typeof body.artist === "string" && MODEL_ID.test(body.artist) ? body.artist : (publicArtist(body.artist) ?? DEFAULT_ARTIST),
     uploads,
     links: strings(body.links, 6),
     ...(plan.length ? { plan } : {}),
