@@ -32,8 +32,8 @@ import { GrowingText } from "./GrowingText";
 import { IconClose, IconNext, IconPlus, IconPrev } from "./icons";
 
 export interface ComposerHandle {
-  /** Open the creator, inside the tap that asked for it. */
-  open(): void;
+  /** Open the creator, inside the tap that asked for it. With a house, it opens with that house chosen to draw. */
+  open(by?: DrawnBy): void;
 }
 
 interface Props {
@@ -114,7 +114,12 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
   const storyBox = useRef<HTMLTextAreaElement>(null);
 
   useImperativeHandle(ref, () => ({
-    open() {
+    open(choice) {
+      if (choice) {
+        setBy(choice);
+        // The admin's own list follows, so the offer means the same for them.
+        setModels(drawnBy(choice));
+      }
       onOpen();
     },
   }));

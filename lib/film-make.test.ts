@@ -12,7 +12,7 @@ delete process.env.BLOB_READ_WRITE_TOKEN;
 delete process.env.BLOB_STORE_ID;
 const { readBytes, removePaths, writeBytes } = await import("./storage");
 const { filmKey, filmPath, filmSheets } = await import("./film");
-const { comicFilm } = await import("./film-make");
+const { comicFilm, whyFailed } = await import("./film-make");
 const { hasFfmpeg } = await import("./video");
 
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -64,4 +64,22 @@ test.skipIf(!(await hasFfmpeg()))("a film that cannot be made in the time given 
   const hurried = comic(pages);
   expect(await comicFilm(hurried, 1)).toBeNull();
   expect(await readBytes(filmPath(ID, filmKey(filmSheets(hurried))))).toBeNull();
+});
+
+test("a film that fails says why in the log: how ffmpeg ended and the last thing it said, not its own command line", () => {
+  const command = `Command failed: /var/task/node_modules/ffmpeg-static/ffmpeg ${"-framerate 30 -i /tmp/comic-film-x/sheet-0.jpg ".repeat(12)}`;
+  const said = "[AVFilterGraph @ 0x1] No such filter: 'perspective'\nError initializing complex filters.\n";
+  expect(whyFailed(Object.assign(new Error(`${command}\n${said}`), { code: 1, stderr: said }))).toBe(
+    "exit 1: [AVFilterGraph @ 0x1] No such filter: 'perspective'\nError initializing complex filters.",
+  );
+  // Stopped from outside (out of time, out of memory): it said nothing, so how it ended is the reason.
+  expect(whyFailed(Object.assign(new Error(command), { code: null, signal: "SIGKILL", stderr: "" }))).toBe("killed by SIGKILL");
+  // A long complaint keeps its start, where ffmpeg names the cause, and its end; what it repeats in between is dropped.
+  const long = `[Parsed_xfade_7 @ 0x1] the real cause\n${"[fc#0 @ 0x2] Task finished with error code: -22 (Invalid argument)\n".repeat(60)}Conversion failed!`;
+  const why = whyFailed(Object.assign(new Error(command), { code: 234, stderr: long }));
+  expect(why.startsWith("exit 234: [Parsed_xfade_7 @ 0x1] the real cause")).toBe(true);
+  expect(why.endsWith("Conversion failed!")).toBe(true);
+  expect(why.length).toBeLessThanOrEqual(900);
+  // Anything else that goes wrong (a sheet that cannot be written, say) is reported as it is.
+  expect(whyFailed(new Error("ENOSPC: no space left on device"))).toBe("ENOSPC: no space left on device");
 });

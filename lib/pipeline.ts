@@ -111,8 +111,13 @@ const START_BY_MS: Record<Step, number> = {
   draw: 100_000,
   done: 250_000,
 };
-/** A finished comic's share film is only made at the end of a run that has at least this long left. */
-const FILM_ROOM_MS = 30_000;
+/**
+ * A finished comic's share film is only made at the end of a run that has at
+ * least this long left: on Vercel a five-sheet film took 28 seconds to make
+ * (measured 8 December 2026), and one cut off partway is time spent on nothing.
+ * With less room it is made the first time someone asks for it instead.
+ */
+const FILM_ROOM_MS = 45_000;
 /** A job that has not checked in for this long was cut off. */
 const STALE_MS = 7 * 60_000;
 const DRAW_BATCH = 3;

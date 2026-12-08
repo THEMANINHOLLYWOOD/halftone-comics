@@ -23,6 +23,22 @@ const LARGEST = 4_300_000;
 /** As long as a film may take to make, unless the caller has less time than that. */
 const LONGEST_MS = 150_000;
 
+/**
+ * Why a film could not be made, for the log: how ffmpeg ended and the last
+ * thing it said. (The error's own message is the whole command line first,
+ * which is long and says nothing.)
+ */
+export function whyFailed(error: unknown): string {
+  const e = error as { stderr?: unknown; code?: unknown; signal?: unknown; message?: unknown } | null;
+  const ran = typeof e?.stderr === "string";
+  if (!ran) return String(e?.message ?? error).slice(0, 500);
+  const how = e?.signal ? `killed by ${String(e.signal)}` : `exit ${String(e?.code ?? "unknown")}`;
+  const all = (e.stderr as string).trim();
+  // ffmpeg names the cause first and then says, many times over, that it stopped.
+  const said = all.length <= 850 ? all : `${all.slice(0, 600)} … ${all.slice(-240)}`;
+  return said ? `${how}: ${said}` : how;
+}
+
 /** Which film a comic has in storage, so the one before it can be taken away when a sheet is redrawn. */
 const notePath = (id: string) => `comics/${id}/film.json`;
 
@@ -77,7 +93,7 @@ export async function comicFilm(comic: Comic, within = LONGEST_MS): Promise<Buff
   if (running) return running;
   const work = make(comic, key, Math.max(1, Math.min(within, LONGEST_MS)))
     .catch((error) => {
-      console.error(`[film] ${comic.id} could not be made: ${(error as Error)?.message?.slice(0, 300)}`);
+      console.error(`[film] ${comic.id} could not be made: ${whyFailed(error)}`);
       return null;
     })
     .finally(() => making.delete(file));

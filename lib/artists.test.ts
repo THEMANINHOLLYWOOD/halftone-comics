@@ -12,6 +12,17 @@ test("anyone may choose between two houses: each maker's best model", () => {
   expect(HOUSES[0].artist).toBe(DEFAULT_ARTIST);
 });
 
+test("Google's house draws with its newest image model, sent the way that model takes a sheet", () => {
+  const google = HOUSES.find((h) => h.key === "google")!;
+  expect(google.artist).toBe("google/gemini-nano-banana-3");
+  const artist = ARTISTS.find((a) => a.id === google.artist)!;
+  // A chat model that answers with a picture, sized by shape, and it takes the references a sheet is drawn from.
+  expect(artist).toMatchObject({ name: "Nano Banana 3", maker: "Google", api: "text", sizing: "aspect" });
+  expect(artist.refs).toBeGreaterThanOrEqual(8);
+  // The model it replaced can still be asked for by name (the admin's list).
+  expect(ARTISTS.some((a) => a.id === "google/gemini-3-pro-image")).toBe(true);
+});
+
 test("a choice of one house draws one comic; both draws one with each", () => {
   expect(drawnBy("openai")).toEqual([HOUSES[0].artist]);
   expect(drawnBy("google")).toEqual([HOUSES[1].artist]);

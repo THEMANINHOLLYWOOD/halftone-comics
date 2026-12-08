@@ -122,3 +122,13 @@ test("part of the film can be asked for, as players do", () => {
   // Nonsense, or a part that is not there: the caller answers 416.
   for (const bad of ["bytes=1000-", "bytes=5-2", "bytes=a-b", "items=0-1", "bytes=0-1,5-6", "bytes=-0"]) expect(byteRange(bad, 1000), bad).toBe("bad");
 });
+
+test("every sheet reaches the dissolve at a stated, constant frame rate", () => {
+  // Some ffmpeg builds (the one on the server among them) forget a clip's frame rate once it has been
+  // held and re-timed, and the dissolve refuses a clip with none: "current rate of 1/0 is invalid".
+  const args = filmArgs(["a.jpg", "b.jpg", "c.jpg"], "out.mp4");
+  const graph = args[args.indexOf("-filter_complex") + 1];
+  const clips = graph.split(";").filter((part) => /^\[\d:v\]/.test(part));
+  expect(clips).toHaveLength(4);
+  for (const [i, clip] of clips.entries()) expect(clip.endsWith(`,fps=${FILM.fps}[v${i}]`), clip.slice(-60)).toBe(true);
+});

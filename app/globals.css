@@ -71,6 +71,31 @@ button:disabled {
   }
 }
 
+/* What is new (components/NewsSlip.tsx): a slip that settles in under the Make
+   button once the page has come to rest, its lines following one after another,
+   and leaves the way it came. Only transform, opacity and a little blur move. */
+.news-slip {
+  transform-origin: calc(100% - 22px) -6px;
+  animation: news-in 900ms cubic-bezier(0.16, 1, 0.3, 1) 1100ms both;
+}
+.news-line {
+  animation: news-line 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(1260ms + var(--i, 0) * 80ms);
+}
+.news-slip[data-leaving] {
+  pointer-events: none;
+  animation: news-out 420ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.news-slip[data-leaving] .news-line { animation: none; }
+/* Hidden until it starts, so nothing invisible can be pressed while it waits. */
+@keyframes news-in { from { visibility: hidden; opacity: 0; transform: translate3d(0, -8px, 0) scale(0.94); filter: blur(6px); } }
+@keyframes news-out { to { visibility: hidden; opacity: 0; transform: translate3d(0, -6px, 0) scale(0.97); filter: blur(4px); } }
+@keyframes news-line { from { opacity: 0; transform: translate3d(0, 5px, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  /* No travel: it is simply there, all at once. */
+  .news-line { animation-delay: 1100ms; }
+}
+
 /* Share calls attention to itself once, when your own comic is finished. */
 @keyframes share-glow {
   0%,

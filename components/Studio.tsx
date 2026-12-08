@@ -36,6 +36,7 @@ import { AccountLine } from "./AccountLine";
 import { HeroLayer } from "./live/HeroLayer";
 import { PresenceStack } from "./live/PresenceStack";
 import { Composer, type ComposerHandle } from "./Composer";
+import { NewsSlip } from "./NewsSlip";
 import { Board } from "./board/Board";
 import { EditPanel } from "./EditPanel";
 import { IconBack, IconClose, IconGrid, IconPlus } from "./icons";
@@ -915,6 +916,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           </button>
         </div>
       </header>
+
+      {/* What is new, once: on the plain stage only, never over the editor, the board or the index. */}
+      {mounted && !editOpen && !boardOpen && !indexOpen && <NewsSlip keys={info.keys} onTry={(news) => composer.current?.open(news.by)} />}
 
       {comics === null && !loadError && (
         <p className={`${quiet} absolute inset-0 grid place-items-center text-mute`}>Opening the shelf…</p>

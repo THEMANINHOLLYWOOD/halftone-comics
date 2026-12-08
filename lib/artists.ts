@@ -41,6 +41,18 @@ export const ARTISTS: Artist[] = [
     featured: true,
   },
   {
+    // Released 8 December 2026 (stable, paid tier only): Google's price list puts a 2K sheet at $0.0504.
+    id: "google/gemini-nano-banana-3",
+    name: "Nano Banana 3",
+    maker: "Google",
+    note: "Google's newest: fine detail, lettering that reads, faces that stay the same from page to page.",
+    price: "~$0.05",
+    refs: 8,
+    api: "text",
+    sizing: "aspect",
+    featured: true,
+  },
+  {
     id: "google/gemini-nano-banana-2.1",
     name: "Nano Banana 2.1",
     maker: "Google",
@@ -165,7 +177,7 @@ export const DEFAULT_ARTIST = ARTISTS[0].id;
  */
 export const HOUSES = [
   { key: "openai", name: "OpenAI", artist: "openai/gpt-image-2.6-sunburst" },
-  { key: "google", name: "Google", artist: "google/gemini-3-pro-image" },
+  { key: "google", name: "Google", artist: "google/gemini-nano-banana-3" },
 ] as const;
 
 export type House = (typeof HOUSES)[number];

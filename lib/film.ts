@@ -108,7 +108,9 @@ export function filmArgs(inputs: string[], out: string): string[] {
     const move = `perspective=x0='W*${near}':y0='H*${near}':x1='W*${far}':y1='H*${near}':x2='W*${near}':y2='H*${far}':x3='W*${far}':y3='H*${far}':sense=source:eval=frame:interpolation=cubic`;
     // Read and sized once, then held for its turn: the frames differ only in how far they have drifted.
     const held = `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},format=yuv444p,loop=loop=${frames - 1}:size=1:start=0,setpts=N/${fps}/TB`;
-    return `[${i}:v]${held},${move},setsar=1,format=yuv420p[v${i}]`;
+    // The rate is stated again last: some ffmpeg builds forget it once a clip has been held and
+    // re-timed, and the dissolve refuses a clip with none ("current rate of 1/0 is invalid").
+    return `[${i}:v]${held},${move},setsar=1,format=yuv420p,fps=${fps}[v${i}]`;
   });
   let last = "v0";
   for (let k = 1; k <= count; k += 1) {
