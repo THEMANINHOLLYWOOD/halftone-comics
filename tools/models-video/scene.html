@@ -1,0 +1,119 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>comics.inchipala.com — one story, two models</title>
+<style>
+  @font-face { font-family: "Geist"; src: url(assets/geist.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Geist Mono"; src: url(assets/geist-mono.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Anton"; src: url(assets/anton.woff2) format("woff2"); font-weight: 400; }
+
+  /* The site's own colours (app/globals.css). */
+  :root { --stage: #f4f4f2; --paper: #fbfbf9; --ink: #141414; --mute: #6a6a65; --line: #dcdcd7; --accent: #d6321a; }
+  html, body { margin: 0; background: #111; }
+  #frame { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--stage); color: var(--ink); font-family: "Geist", system-ui, sans-serif; }
+  #world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  #stage { position: absolute; inset: 0; }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.16em; white-space: pre; }
+  .anton { font-family: "Anton", sans-serif; text-transform: uppercase; letter-spacing: 0.025em; white-space: pre; }
+
+  /* the wall: a headline, the site's two buttons, two places for a comic */
+  #head { position: absolute; left: 108px; top: 306px; font-size: 156px; line-height: 0.95; }
+  #sub { position: absolute; left: 113px; top: 640px; font-size: 15px; line-height: 1.9; color: var(--mute); }
+  #site { position: absolute; left: 114px; top: 986px; font-size: 13px; color: var(--ink); }
+  #plus { position: absolute; left: 1820px; top: 36px; width: 52px; height: 52px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center;
+          box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.5); }
+  #grid { position: absolute; left: 1760px; top: 36px; width: 52px; height: 52px; display: grid; place-items: center; color: var(--ink); }
+  svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  .place { position: absolute; width: 360px; height: 540px; }
+  .place .dash { position: absolute; inset: 0; border-radius: 5px; border: 1.5px dashed #c2c2bc; }
+  .place .sheet { position: absolute; inset: 0; border-radius: 5px; background: #fff; overflow: hidden; transform-origin: 50% 60%;
+                  box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.10), 0 18px 34px -18px rgb(0 0 0 / 0.42); }
+  .place canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  .place .who { position: absolute; left: 0; top: -66px; font-size: 34px; line-height: 1; }
+  .place .model { position: absolute; left: 0; top: -24px; font-size: 10.5px; line-height: 1; color: var(--mute); }
+  .place .state { position: absolute; left: 0; right: 0; top: 556px; height: 12px; font-size: 10.5px; line-height: 12px; color: var(--mute); display: flex; align-items: center; gap: 7px; }
+  .place .state .swap { flex: 1; height: 12px; }
+  .swap { position: relative; }
+  .swap > span { position: absolute; left: 0; top: 0; white-space: pre; }
+  .place .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+  #marks { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; pointer-events: none; }
+
+  /* the creator, as on the site (components/Composer.tsx), shown a little larger */
+  #veil { position: absolute; left: -2000px; top: -2000px; width: 6000px; height: 6000px; background: rgb(20 20 20 / 0.25); opacity: 0; }
+  #composer { position: absolute; left: 960px; top: 540px; width: 900px; border-radius: 24px; background: var(--paper); overflow: hidden; opacity: 0;
+              box-shadow: 0 0 0 1px var(--line), 0 30px 80px -30px rgb(0 0 0 / 0.5); transform-origin: 50% 50%; }
+  #composer header { display: flex; align-items: center; justify-content: space-between; padding: 22px 30px 4px; }
+  .quiet { font-size: 10.5px; line-height: 1; color: var(--mute); }
+  #composer .x { width: 40px; height: 40px; margin-right: -10px; display: grid; place-items: center; color: var(--mute); }
+  #composer .body { padding: 2px 30px 26px; }
+  #title { height: 50px; font-size: 46px; line-height: 50px; }
+  #title .ph { color: rgb(20 20 20 / 0.2); }
+  #story { margin-top: 8px; height: 52px; font-size: 16px; line-height: 26px; white-space: pre-wrap; }
+  #story .ph { color: var(--mute); }
+  .caret { display: inline-block; width: 2px; background: var(--ink); vertical-align: baseline; }
+  #title .caret { height: 38px; margin: 0 0 -3px 3px; }
+  #story .caret { height: 18px; margin: 0 0 -3px 1px; width: 1.5px; }
+  .block { margin-top: 24px; }
+  .pills { margin-top: 10px; display: flex; gap: 7px; }
+  .pill { height: 40px; box-sizing: border-box; border-radius: 999px; border: 1px solid var(--line); padding: 0 14px; display: flex; align-items: center; gap: 8px; font-size: 13.5px; white-space: pre; }
+  .pill.on { border-color: var(--ink); background: #fff; }
+  .pill.by { padding: 0 17px; }
+  .sw { display: flex; }
+  .sw i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--paper); margin-left: -4px; display: block; }
+  .sw i:first-child { margin-left: 0; }
+  #hint { margin-top: 9px; height: 20px; font-size: 13px; line-height: 20px; color: var(--mute); }
+  #composer footer { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 16px 30px; }
+  #summary { flex: 1; font-size: 13px; color: var(--mute); white-space: pre; }
+  #make { height: 48px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 12px; line-height: 48px; text-align: center; transform-origin: 50% 50%; overflow: hidden; }
+
+  /* people */
+  #cursors { position: absolute; inset: 0; }
+  .cur { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .cur svg { position: absolute; left: -4px; top: -3px; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35)); overflow: visible; }
+  .cur .tag { position: absolute; left: 15px; top: 22px; height: 22px; border-radius: 999px; padding: 0 9px 0 4px; display: flex; align-items: center; gap: 4px;
+              font: 600 11.5px/22px "Geist", sans-serif; white-space: pre; box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
+  .cur .tag.bare { padding: 0 9px; }
+  .cur .tag img { width: 17px; height: 17px; object-fit: contain; }
+  .ring { position: absolute; left: 0; top: 0; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="world">
+    <div id="stage">
+      <div id="head" class="anton">One story.
+Two models.</div>
+      <div id="sub" class="mono">The same comic, drawn by OpenAI and by Google
+at the same time, side by side</div>
+      <div id="site" class="mono">comics.inchipala.com</div>
+      <div id="grid"><svg class="icon" width="22" height="22" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="5" height="5" rx="0.6"/><rect x="11.5" y="3.5" width="5" height="5" rx="0.6"/><rect x="3.5" y="11.5" width="5" height="5" rx="0.6"/><rect x="11.5" y="11.5" width="5" height="5" rx="0.6"/></svg></div>
+      <div id="plus"><svg class="icon" width="22" height="22" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></div>
+      <div id="places"></div>
+      <svg id="marks"><path id="circle" fill="none" stroke="#00a4d6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div id="veil"></div>
+    <div id="composer">
+      <header><div class="quiet mono">Make a comic</div><div class="x"><svg class="icon" width="18" height="18" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></div></header>
+      <div class="body">
+        <div id="title" class="anton"></div>
+        <div id="story"></div>
+        <div class="block">
+          <div class="quiet mono">Style · 1985–91</div>
+          <div class="pills" id="eras"></div>
+        </div>
+        <div class="block">
+          <div class="quiet mono">Drawn by</div>
+          <div class="pills"><div class="pill by" id="by-openai">OpenAI</div><div class="pill by" id="by-google">Google</div><div class="pill by" id="by-both">Both</div></div>
+          <div id="hint"></div>
+        </div>
+      </div>
+      <footer><div id="summary"></div><div id="make" class="mono"></div></footer>
+    </div>
+    <div id="cursors"></div>
+  </div>
+</div>
+<script src="scene.js"></script>
+</body>
+</html>

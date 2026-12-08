@@ -1,0 +1,88 @@
+{
+  "seconds": 15,
+  "cues": [
+    {
+      "id": "press-plus",
+      "at": 1.12
+    },
+    {
+      "id": "open",
+      "at": 1.16
+    },
+    {
+      "id": "type-title",
+      "at": 1.98,
+      "until": 2.978766833528876
+    },
+    {
+      "id": "type-story",
+      "at": 3.138766833528876,
+      "until": 3.776768447916025
+    },
+    {
+      "id": "press-both",
+      "at": 4.2
+    },
+    {
+      "id": "press-make",
+      "at": 5.04
+    },
+    {
+      "id": "close",
+      "at": 5.14
+    },
+    {
+      "id": "rise-openai",
+      "at": 5.68
+    },
+    {
+      "id": "rise-google",
+      "at": 5.82
+    },
+    {
+      "id": "draw-openai",
+      "at": 6.22,
+      "until": 8.95
+    },
+    {
+      "id": "draw-google",
+      "at": 6.06,
+      "until": 8.3
+    },
+    {
+      "id": "ready-google",
+      "at": 8.3
+    },
+    {
+      "id": "ready-openai",
+      "at": 8.95
+    },
+    {
+      "id": "turn-openai",
+      "at": 9.85
+    },
+    {
+      "id": "turn-google",
+      "at": 10.05
+    },
+    {
+      "id": "ring-openai",
+      "at": 10.62,
+      "until": 11.36
+    },
+    {
+      "id": "ring-google",
+      "at": 10.82,
+      "until": 11.56
+    },
+    {
+      "id": "undraw",
+      "at": 12.78,
+      "until": 13.7
+    },
+    {
+      "id": "home",
+      "at": 13.3
+    }
+  ]
+}
