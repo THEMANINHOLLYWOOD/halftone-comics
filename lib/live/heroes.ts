@@ -1,6 +1,7 @@
 // The cast of original heroes every visitor plays as (one is dealt at random
-// on arrival). Their types sit on a wheel: each beats the three after it and
-// loses to the three before; straight across, or two of a kind, is a coin toss.
+// on arrival, and they can pick another). Their types sit on a wheel: each
+// beats the three after it and loses to the three before; straight across, or
+// two of a kind, is a coin toss. Making a comic forges a hero of your own.
 
 export type HeroType = "speed" | "flight" | "power" | "tech" | "magic" | "stealth" | "elemental" | "nature";
 export type HeroId =
@@ -51,7 +52,12 @@ export type Power =
   | "clone";
 
 export interface Hero {
+  /** Whose armour its cursor wears: itself, for the cast; one of the cast, for a forged hero. */
   id: HeroId;
+  /** What it goes by in a room: its id, or "x:<seed>" for a forged hero. */
+  key: string;
+  /** Whose power it fires: the trail, the shot, the hit. */
+  fx: HeroId;
   name: string;
   type: HeroType;
   /** Suit colour and trim. */
@@ -68,7 +74,7 @@ export interface Hero {
   move: string;
 }
 
-export const HEROES: Hero[] = [
+const CAST: Omit<Hero, "key" | "fx">[] = [
   { id: "volt", name: "Volt", type: "speed", ink: "#ffd400", accent: "#141414", sfx: "ZAP!", job: "pencilling", power: "dash", move: "Lightning dash" },
   { id: "gale", name: "Gale", type: "flight", ink: "#00a4d6", accent: "#fbfbf9", sfx: "WHOOSH!", job: "inking", power: "blast", move: "Thruster blast" },
   { id: "brick", name: "Brick", type: "power", ink: "#d6321a", accent: "#ffd400", sfx: "POW!", job: "laying out panels", power: "rip", move: "Titan grip" },
@@ -90,10 +96,96 @@ export const HEROES: Hero[] = [
   { id: "kunai", name: "Kunai", type: "magic", ink: "#3730a3", accent: "#f59e0b", glow: "#4f46e5", sfx: "POOF!", job: "cutting the panels", power: "clone", move: "Shadow double" },
 ];
 
+export const HEROES: Hero[] = CAST.map((h) => ({ ...h, key: h.id, fx: h.id }));
+
 const WHEEL: HeroType[] = ["speed", "flight", "power", "tech", "magic", "stealth", "elemental", "nature"];
 
-export function heroBy(id: string | null | undefined): Hero {
-  return HEROES.find((h) => h.id === id) ?? HEROES[0];
+// ---- Forged heroes ----------------------------------------------------------
+// Every comic made forges a hero for its maker, worked out from the comic's id
+// so every screen draws the same one: one hero's armour, another's power, a
+// type, colours, a name, a sound and a move of its own.
+
+const FORGED = /^x:[a-z0-9-]{1,48}$/;
+const NAME_A = ["Ember", "Rivet", "Halo", "Murmur", "Tinsel", "Quartz", "Cinder", "Lumen", "Pixel", "Gusto", "Marrow", "Saffron", "Tundra", "Wisp", "Brine", "Glint", "Juniper", "Mosaic", "Pylon", "Thistle", "Velvet", "Sprocket", "Drizzle", "Kettle"];
+const NAME_B = ["lock", "jack", "wick", "drift", "spoke", "latch", "knack", "loom", "quill", "mote", "spur", "tide", "veil", "fold", "plume", "hitch", "stitch", "clasp"];
+const SOUNDS = ["KZAK!", "FWIP!", "THOOM!", "SKREE!", "BWONG!", "ZWISH!", "KLANG!", "VRMM!", "SPLAT!", "CRAKL!", "WHUMP!", "ZING!", "SHOOM!", "KPOW!"];
+const MOVE_A = ["Comet", "Mirror", "Ember", "Static", "Velvet", "Granite", "Prism", "Hollow", "Rocket", "Feral", "Lunar", "Copper", "Paper", "Neon"];
+
+function hash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/** Rolls that come out the same for the same seed (mulberry32). */
+function rolls(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
+  };
+}
+
+function hsl(h: number, s: number, l: number): string {
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+/** The key a comic's hero goes by: its id, tidied. */
+export function forgedKey(seed: string): string {
+  return `x:${seed.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 48)}`;
+}
+
+export function isHeroKey(key: unknown): key is string {
+  return typeof key === "string" && (HEROES.some((h) => h.id === key) || FORGED.test(key));
+}
+
+const forged = new Map<string, Hero>();
+function forge(key: string): Hero {
+  const known = forged.get(key);
+  if (known) return known;
+  const roll = rolls(hash(key));
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(roll() * list.length)];
+  const armour = pick(HEROES);
+  const power = pick(HEROES.filter((h) => h.id !== armour.id));
+  const hue = roll() * 360;
+  const ink = hsl(hue, 0.62 + roll() * 0.26, 0.38 + roll() * 0.14);
+  // Trim: either the far side of the wheel, bright, or a pale tint of the suit.
+  const accent = roll() < 0.6 ? hsl((hue + 150 + roll() * 60) % 360, 0.85, 0.62) : hsl(hue, 0.5, 0.9);
+  const hero: Hero = {
+    id: armour.id,
+    key,
+    fx: power.id,
+    name: pick(NAME_A) + pick(NAME_B),
+    type: pick(WHEEL),
+    ink,
+    accent,
+    glow: ink,
+    sfx: pick(SOUNDS),
+    job: "drawing it their own way",
+    power: power.power,
+    move: `${pick(MOVE_A)} ${power.move.split(" ").pop()!.toLowerCase()}`,
+  };
+  if (forged.size > 400) forged.clear();
+  forged.set(key, hero);
+  return hero;
+}
+
+export function heroBy(key: string | null | undefined): Hero {
+  if (key && FORGED.test(key)) return forge(key);
+  return HEROES.find((h) => h.id === key) ?? HEROES[0];
 }
 
 /** A hero's colour for lines drawn over the page (their HUD), picked to read on paper. */
@@ -107,7 +199,7 @@ export function randomHero(): HeroId {
 }
 
 /** Who wins when two heroes meet: "a" or "b". */
-export function fightOutcome(a: HeroId, b: HeroId, roll: number): "a" | "b" {
+export function fightOutcome(a: string, b: string, roll: number): "a" | "b" {
   const d = (WHEEL.indexOf(heroBy(b).type) - WHEEL.indexOf(heroBy(a).type) + 8) % 8;
   if (d >= 1 && d <= 3) return "a";
   if (d >= 5) return "b";

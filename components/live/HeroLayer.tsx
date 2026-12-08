@@ -17,7 +17,8 @@ import { SuperCursor, tipOffset, type CursorState } from "./SuperCursor";
 interface Props {
   getStage(): Stage | null;
   session: string;
-  hero: HeroId;
+  /** Your hero: one of the cast, or one forged for you. */
+  hero: string;
   /** Your hero is on: your first press anywhere on the page does it. Until then it is dormant. */
   suited: boolean;
 }
@@ -30,10 +31,10 @@ const TELL: Partial<Record<CursorState, PeerPose>> = { rest: "idle", hover: "hov
 /** Things popped out over the page: words, a hero's name, powers landing, scraps, arrivals. */
 type Fx =
   | { id: number; kind: "word"; x: number; y: number; text: string; big?: boolean; caption?: string }
-  | { id: number; kind: "title"; x: number; y: number; hero: HeroId }
+  | { id: number; kind: "title"; x: number; y: number; hero: string }
   | { id: number; kind: "impact"; x: number; y: number; hero: HeroId; size: number }
-  | { id: number; kind: "clash"; x: number; y: number; a: HeroId; b: HeroId }
-  | { id: number; kind: "warp"; x: number; y: number; hero: HeroId };
+  | { id: number; kind: "clash"; x: number; y: number; a: string; b: string }
+  | { id: number; kind: "warp"; x: number; y: number; hero: string };
 
 const FX_MS: Record<Fx["kind"], number> = { word: 700, title: 1500, impact: 720, clash: 820, warp: 720 };
 
@@ -159,7 +160,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
   const powCanvas = useRef<HTMLCanvasElement>(null);
   const powers = useRef<PowerCanvas | null>(null);
   /** The hero you are squaring up to, if close (Shade takes their shape). */
-  const [rival, setRival] = useState<{ session: string; hero: HeroId } | null>(null);
+  const [rival, setRival] = useState<{ session: string; hero: string } | null>(null);
   /** Pulling a comic's bag apart. */
   const [grip, setGrip] = useState(false);
   const peerEls = useRef(new Map<string, HTMLDivElement>());
@@ -268,8 +269,11 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
 
     /** Suited and done suiting up: the hero is live. */
     const live = () => latest.current.suited && !(s.suitAt && performance.now() - s.suitAt < SUIT_MS);
-    const heroOf = (who: string): HeroId | null =>
+    const heroOf = (who: string): string | null =>
       who === latest.current.session ? latest.current.hero : (latest.current.peers.find((p) => p.session === who)?.hero ?? null);
+    /** What someone goes by: the name they gave, else their hero's. */
+    const calledOf = (who: string): string =>
+      (who === latest.current.session ? "" : latest.current.peers.find((p) => p.session === who)?.name) || heroBy(heroOf(who)).name;
     const screenOf = (who: string) => (who === latest.current.session ? { x: s.x, y: s.y } : (s.peerScreen.get(who) ?? null));
 
     const paint = () => {
@@ -369,7 +373,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
       const reduced = reducedMotion();
       override(z.to, { state: "hit", at: t, until: t + 560, kick: knockback(from, to, reduced ? 6 : ZAP_KICK) });
       if (reduced) return;
-      addFx({ id: ++fxSeq, kind: "impact", x: to.x, y: to.y, hero: attacker, size: 96 });
+      addFx({ id: ++fxSeq, kind: "impact", x: to.x, y: to.y, hero: heroBy(attacker).fx, size: 96 });
       addFx({ id: ++fxSeq, kind: "word", x: to.x + 18, y: to.y - SIZE, text: heroBy(attacker).sfx });
     };
     /** A press on (or right by) another hero's tip zaps them. */
@@ -410,7 +414,9 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
       if (!mid) return;
       const winnerHero = heroOf(f.winner) ?? "volt";
       addFx({ id: ++fxSeq, kind: "clash", x: mid.x, y: mid.y, a: winnerHero, b: heroOf(loser) ?? "volt" });
-      addFx({ id: ++fxSeq, kind: "word", x: mid.x - 34, y: mid.y - 78, text: WORDS[Math.floor(Math.random() * WORDS.length)], big: true, caption: `${heroBy(winnerHero).name} wins` });
+      // The one who announced it picked the word, so every screen letters the same one.
+      const word = WORDS[(typeof f.w === "number" ? Math.abs(Math.floor(f.w)) : 0) % WORDS.length];
+      addFx({ id: ++fxSeq, kind: "word", x: mid.x - 34, y: mid.y - 78, text: word, big: true, caption: `${calledOf(f.winner)} wins` });
       root.current?.animate(SHAKE, { duration: 380, easing: "ease-out" });
     };
     /** What a shot from here would go for: another hero in reach first, else the nearest control. */
@@ -429,7 +435,8 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
     /** A tap on nothing in particular: the hero fires its power at what it is aiming at. */
     const fire = () => {
       const t = performance.now();
-      const h = latest.current.hero;
+      const key = latest.current.hero;
+      const h = heroBy(key).fx;
       const me = latest.current.session;
       act();
       latest.current.room?.act("click");
@@ -444,7 +451,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
       const stage = getStage();
       const a = stage?.unproject(from.x, from.y);
       const b = stage?.unproject(target.x, target.y);
-      if (a && b) latest.current.room?.shot({ s: me, h, a: { v: a.view, x: a.x, y: a.y }, b: { v: b.view, x: b.x, y: b.y } });
+      if (a && b) latest.current.room?.shot({ s: me, h: key, a: { v: a.view, x: a.x, y: a.y }, b: { v: b.view, x: b.x, y: b.y } });
       window.setTimeout(() => {
         if (target.peer) {
           const event = { from: me, to: target.peer };
@@ -463,8 +470,9 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
       const b = stage?.project(e.b.v, e.b.x, e.b.y);
       if (!a || !b || reducedMotion()) return;
       const ms = shotMs(Math.hypot(b.x - a.x, b.y - a.y));
-      powers.current?.shoot(e.h, a, b, ms, performance.now());
-      window.setTimeout(() => addFx({ id: ++fxSeq, kind: "impact", x: b.x, y: b.y, hero: e.h, size: 70 }), ms);
+      const h = heroBy(e.h).fx;
+      powers.current?.shoot(h, a, b, ms, performance.now());
+      window.setTimeout(() => addFx({ id: ++fxSeq, kind: "impact", x: b.x, y: b.y, hero: h, size: 70 }), ms);
     };
     actions.current = { clash, zap, shot, paint, refresh, findTarget };
 
@@ -498,7 +506,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
         s.downZapped = true;
         return;
       }
-      const h = latest.current.hero;
+      const h = heroBy(latest.current.hero).fx;
       if (aim.kind === "press" || aim.kind === "toggle" || aim.kind === "link") {
         // Pressing a control: the hero's power lands on it, and it takes the hit its own way.
         act();
@@ -547,7 +555,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
       latest.current.room?.act("click");
       fireLock();
       const h = heroBy(latest.current.hero);
-      if (!reducedMotion()) addFx({ id: ++fxSeq, kind: "impact", x: s.x, y: s.y, hero: h.id, size: 130 });
+      if (!reducedMotion()) addFx({ id: ++fxSeq, kind: "impact", x: s.x, y: s.y, hero: h.fx, size: 130 });
       addFx({ id: ++fxSeq, kind: "word", x: s.x + 22, y: s.y - SIZE, text: h.sfx });
     };
     const suit = () => {
@@ -564,11 +572,21 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
         if (!touchFirst) refresh();
       }, SUIT_MS);
     };
+    /** A new hero is yours (you made a comic, or picked another): it is lettered where you are. */
+    const renamed = () => {
+      if (!latest.current.suited || s.x < 0) return;
+      act();
+      window.setTimeout(() => {
+        addFx({ id: ++fxSeq, kind: "title", x: Math.min(s.x + 26, window.innerWidth - 230), y: Math.max(s.y - 78, 8), hero: latest.current.hero });
+      }, 60);
+    };
     window.addEventListener("hero-power", power);
     window.addEventListener("hero-suit", suit);
+    window.addEventListener("hero-new", renamed);
     return () => {
       window.removeEventListener("hero-power", power);
       window.removeEventListener("hero-suit", suit);
+      window.removeEventListener("hero-new", renamed);
       window.clearTimeout(actTimer);
       window.clearTimeout(touchTimer);
       window.removeEventListener("pointermove", move);
@@ -633,9 +651,10 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
       if (mine.current) setMotion(mine.current, s.vx, s.vy);
       actions.current.paint();
       const pow = powers.current;
+      const myFx = heroBy(myHero).fx;
       const meLive = mySuit && !(s.suitAt && t - s.suitAt < SUIT_MS);
       // Your power trailing you; a hard stop lands (Brick's shakes the place).
-      if (pow && s.x > -50 && pow.move("me", myHero, s.x, s.y, t, meLive && !s.dock) && myHero === "brick" && !reducedMotion()) {
+      if (pow && s.x > -50 && pow.move("me", myFx, s.x, s.y, t, meLive && !s.dock) && myFx === "brick" && !reducedMotion()) {
         root.current?.animate(THUD, { duration: 220, easing: "ease-out" });
       }
       // Standing still on nothing in particular, the hero aims at what a tap would hit.
@@ -644,7 +663,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
         const still = Math.hypot(s.vx, s.vy) < 0.25;
         s.target = meLive && !coarseNow && still && !s.dock && !s.down && s.aim.kind === "none" ? actions.current.findTarget() : null;
       }
-      pow?.aim(myHero, { x: s.x, y: s.y }, s.target, t);
+      pow?.aim(myFx, { x: s.x, y: s.y }, s.target, t);
 
       // A bag tearing: scraps fly off its tip as the tear runs, lettered as it goes; pulling it, your hero strains.
       const tearing = stage?.tearState() ?? null;
@@ -701,7 +720,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
         } else lockEl.style.opacity = "0";
       }
 
-      let rival: { session: string; r: number; x: number; y: number; hero: HeroId } | null = null;
+      let rival: { session: string; r: number; x: number; y: number; hero: string } | null = null;
       const here = new Set<string>();
       for (const peer of list) {
         here.add(peer.session);
@@ -728,7 +747,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
         s.peerMotion.set(peer.session, m);
         setMotion(el, m.vx, m.vy);
         const peerLive = peer.suited && !suiting(peer.suitAt, t);
-        pow?.move(peer.session, peer.hero, x, y, t, peerLive);
+        pow?.move(peer.session, heroBy(peer.hero).fx, x, y, t, peerLive);
         // Someone new: they warp in.
         if (!s.seen.has(peer.session)) {
           s.seen.set(peer.session, t);
@@ -746,13 +765,14 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
           if (r && d < REACH_WORLD && fightSender(me, peer.session) && t - lastFight > FIGHT_COOLDOWN_MS) {
             s.cooldown.set(peer.session, t);
             const side = fightOutcome(myHero, peer.hero, Math.random());
-            const event = { a: me, b: peer.session, winner: side === "a" ? me : peer.session };
+            const event = { a: me, b: peer.session, winner: side === "a" ? me : peer.session, w: Math.floor(Math.random() * WORDS.length) };
             r.fight(event);
             // The sender plays it too: broadcasts do not echo back.
             actions.current.clash(event);
           }
         }
-        el.dataset.tag = t - (s.seen.get(peer.session) ?? t) < 3200 || suiting(peer.suitAt, t) || squared > 0.3 ? "1" : "0";
+        // Someone who gave a name keeps it by their cursor; a hero's own name shows when it matters.
+        el.dataset.tag = peer.name || t - (s.seen.get(peer.session) ?? t) < 3200 || suiting(peer.suitAt, t) || squared > 0.3 ? "1" : "0";
         el.style.setProperty("--rival", squared.toFixed(2));
         el.classList.toggle("hero-rival", squared > 0.04);
         // Sovereign close by: the other hero trembles.
@@ -892,7 +912,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
               size={SIZE}
               guise={peer.hero === "shade" && calm(look) ? (rival?.session === peer.session ? hero : look === "hover" ? "hand" : undefined) : undefined}
             />
-            <span className="hero-tag">{h.name}</span>
+            <span className={`hero-tag ${peer.name ? "hero-tag-named" : ""}`}>{peer.name || h.name}</span>
           </div>
         );
       })}

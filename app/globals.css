@@ -951,6 +951,15 @@ button:disabled {
   transition: opacity 200ms ease, translate 200ms ease;
 }
 .hero-peer[data-tag="1"] > .hero-tag { opacity: 1; translate: 0 0; }
+/* A name someone gave themselves: as they typed it, and it stays by their cursor. */
+.hero-tag-named {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
 /* Arriving: it warps in. */
 .hero-arrive { animation: hero-arrive 640ms cubic-bezier(0.2, 1.5, 0.35, 1); }
 @keyframes hero-arrive {

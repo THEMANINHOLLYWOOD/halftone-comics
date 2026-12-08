@@ -21,6 +21,8 @@ test("a suit-up plays for a while, then is over", () => {
   expect(suiting(1000, 1000)).toBe(true);
   expect(suiting(1000, 1000 + SUIT_MS - 1)).toBe(true);
   expect(suiting(1000, 1000 + SUIT_MS)).toBe(false);
+  // Read by a clock that ticks a beat behind: the suit-up has started, not finished.
+  expect(suiting(1000, 940)).toBe(true);
   // The name is lettered near the end, once the suit is on.
   expect(SUIT_NAME_AT).toBeGreaterThan(SUIT_MS / 2);
   expect(SUIT_NAME_AT).toBeLessThan(SUIT_MS);

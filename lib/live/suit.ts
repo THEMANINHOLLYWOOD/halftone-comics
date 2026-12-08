@@ -14,7 +14,10 @@ export function isSuitUpTap(suitedAt: number | null, now: number): boolean {
   return suitedAt === null || now - suitedAt < SUIT_TAP_MS;
 }
 
-/** Is a suit-up that started at `suitAt` (0 for never) still playing? */
+/**
+ * Is a suit-up that started at `suitAt` (0 for never) still playing? A clock
+ * read a beat before it started counts: the suit has begun, it is not on yet.
+ */
 export function suiting(suitAt: number, now: number): boolean {
-  return suitAt > 0 && now >= suitAt && now - suitAt < SUIT_MS;
+  return suitAt > 0 && now - suitAt < SUIT_MS;
 }

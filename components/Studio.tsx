@@ -17,6 +17,8 @@ import { getEra } from "@/lib/eras";
 import { isMade, isOpened, markOpened } from "@/lib/local";
 import { STORAGE_PAUSED } from "@/lib/outage";
 import { fightOutcome, heroBy, randomHero, tugRoll, type HeroId } from "@/lib/live/heroes";
+import { earnHero, useIdentity, writeIdentity } from "@/lib/live/identity";
+import { newParty, sameParty } from "@/lib/live/party";
 import { isSuitUpTap } from "@/lib/live/suit";
 import { joinPlace, usePresence } from "@/lib/live/presence";
 import { Trailing } from "@/lib/live/throttle";
@@ -46,7 +48,7 @@ const round =
 
 const noSubscribe = () => () => {};
 
-/** The hero you arrive as: dealt at random each time you come, never chosen. */
+/** The hero you arrive as until you choose one (or earn one by making a comic): dealt at random each visit. */
 let arrivalHeroId: HeroId | null = null;
 function arrivalHero(): HeroId {
   arrivalHeroId ||= randomHero();
@@ -124,10 +126,19 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const getStage = useCallback(() => stage.current, []);
   // Heroes are chosen on the device, so they only appear once the page is running there.
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
-  // Every tab is someone in the room: a session for this tab, and a hero dealt on arrival.
+  // Every tab is someone in the room: a session for this tab, and a hero (the one this device remembers, else one dealt on arrival).
   const session = useSyncExternalStore(noSubscribe, tabSession, () => "");
-  const hero = useSyncExternalStore(noSubscribe, arrivalHero, () => "volt" as HeroId);
+  const dealt = useSyncExternalStore(noSubscribe, arrivalHero, () => "volt" as HeroId);
+  const identity = useIdentity();
+  const hero = identity.hero ?? dealt;
   const { room, peers } = usePresence();
+  // Screens are your own until you link them with someone's: a party shares one view.
+  const [party, setParty] = useState("");
+  /** Someone asking to link screens with you. */
+  const [invite, setInvite] = useState<{ from: string; g: string } | null>(null);
+  /** Who you asked, while they have not answered. */
+  const [asked, setAsked] = useState<string | null>(null);
+  const link = useRef({ party: "", asked: null as { to: string; g: string } | null });
   /** You arrive as a dormant hero; your first press anywhere suits you up. After that, taps on the comic are powers. */
   const [suited, setSuited] = useState(false);
   const suitedAt = useRef<number | null>(null);
@@ -286,19 +297,19 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     if (push && window.location.pathname !== "/") window.history.pushState(null, "", "/");
   };
 
-  // The live room: one stage that everyone shares, shelf and open comics alike.
+  // The live room: everyone on the site is in it, each on their own screen, shelf and open comics alike.
   const place = "shelf" as const;
   useEffect(() => {
     if (!session) return;
     const coarse = window.matchMedia("(pointer: coarse)").matches;
-    joinPlace(place, { session, hero, input: coarse ? "touch" : "mouse", suited });
-  }, [place, session, hero, suited]);
+    joinPlace(place, { session, hero, input: coarse ? "touch" : "mouse", suited, name: identity.name, party });
+  }, [place, session, hero, suited, identity.name, party]);
 
   /**
    * A tap on the comic. The press that suited you up is only that. After it,
    * your hero's power goes off (for show) and the tap does the obvious thing:
-   * on the shelf it opens the comic right there, for everyone (tearing its bag
-   * first if it is still sealed); reading, it turns the page that way.
+   * on the shelf it opens the comic right there (tearing its bag first if it
+   * is still sealed); reading, it turns the page that way.
    */
   const heroTap = (): boolean => {
     if (isSuitUpTap(suitedAt.current, performance.now())) return true;
@@ -328,9 +339,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   };
 
   // The latest of everything the window listeners below need.
-  const keys = useRef({ step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing: editOpen, heroTap, tug });
+  const keys = useRef({ step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing: editOpen, heroTap, tug, peers });
   useEffect(() => {
-    keys.current = { step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing: editOpen, heroTap, tug };
+    keys.current = { step, flip, open, close, comic, comics, readable, reading, indexOpen, pageImage, editing: editOpen, heroTap, tug, peers };
   });
   useEffect(() => {
     stage.current?.setTapHandler(() => keys.current.heroTap());
@@ -364,17 +375,20 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  // ---- One view for everyone ------------------------------------------------
+  // ---- Your view, and a party's ------------------------------------------------
   // Which comic is in front and which way up, which comic is open and at which
-  // page: everyone here sees the same. Changes made here go out; the latest
-  // change from anyone (numbered, so every screen settles alike) is shown.
+  // page. It is yours alone until you link screens with someone: then everyone
+  // in the party sees the same. Changes made here go out to the party; the
+  // latest change from any of them (numbered, so every screen settles alike)
+  // is shown. Everyone else only hears what you are looking at, by your name.
   const frontId = reading ? reading.id : (visible[shelfIndex]?.id ?? null);
   const shared = useRef<{ last: View | null; v: number; s: string }>({ last: null, v: 0, s: "" });
   useEffect(() => {
     if (!comics) return;
     const view: View = { comic: frontId, face: shelfFace, reading: readingId, leaf, leafFace };
+    room?.look(view);
     const cur = shared.current;
-    // Where this screen starts is not news; anyone already here will say what they are looking at.
+    // Where this screen starts is not news.
     if (!cur.last) {
       cur.last = view;
       return;
@@ -383,13 +397,14 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     cur.v += 1;
     cur.s = session;
     cur.last = view;
-    if (peers.length) room?.relay("view", { s: session, v: cur.v, view });
-  }, [comics, frontId, shelfFace, readingId, leaf, leafFace, session, room, peers.length]);
+    if (party) room?.relay("view", { s: session, v: cur.v, view, g: party });
+  }, [comics, frontId, shelfFace, readingId, leaf, leafFace, session, room, party]);
 
-  const applyView = useCallback((next: View) => {
+  /** Show this view. `mine`: you chose to go there, so a party you are in comes along. */
+  const applyView = useCallback((next: View, mine = false) => {
     const before = shared.current.last;
-    shared.current.last = next;
-    // Someone took everyone to another comic: an edit belonged to the one it started on. (Another page of the same comic: the editor follows.)
+    if (!mine) shared.current.last = next;
+    // Taken to another comic: an edit belonged to the one it started on. (Another page of the same comic: the editor follows.)
     if (!before || before.reading !== next.reading || before.comic !== next.comic) setEditing(false);
     if (!before || before.reading !== next.reading || before.leaf !== next.leaf || before.comic !== next.comic) setRemoving(false);
     if (next.reading) {
@@ -405,23 +420,135 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     setLeafFace(next.leafFace);
   }, []);
 
-  // What everyone else does arrives here: their view, their live page pulls and bag tears.
+  /** What someone goes by: the name they gave, else their hero's. */
+  const calledOf = (who: string) => {
+    const peer = keys.current.peers.find((p) => p.session === who);
+    return peer ? peer.name || heroBy(peer.hero).name : "Someone";
+  };
+
+  /** Your screen joins a party's. `lead`: they came to you, so they get your view; otherwise you ask for theirs. */
+  const joinParty = (g: string, lead: boolean) => {
+    link.current.party = g;
+    setParty(g);
+    const cur = shared.current;
+    if (lead) {
+      cur.v += 1;
+      cur.s = session;
+      if (cur.last) room?.relay("view", { s: session, v: cur.v, view: cur.last, g });
+    } else {
+      // Whatever the party is looking at is newer than anything of yours.
+      cur.v = 0;
+      cur.s = "";
+      room?.relay("hello", { s: session, g });
+    }
+  };
+  const linkWith = (who: string) => {
+    if (!room) return;
+    const g = party || newParty();
+    link.current.asked = { to: who, g };
+    setAsked(who);
+    room.relay("link", { s: session, to: who, g });
+  };
+  const answerInvite = (ok: boolean) => {
+    if (!invite) return;
+    room?.relay("linked", { s: session, to: invite.from, g: invite.g, ok });
+    if (ok) {
+      joinParty(invite.g, false);
+      setNotice(`Screens linked with ${calledOf(invite.from)}.`);
+    }
+    setInvite(null);
+  };
+  const unlink = () => {
+    link.current.party = "";
+    setParty("");
+    setNotice("Screens unlinked. Yours is your own again.");
+  };
+  // The last of the others unlinked or left: a party of one is no party.
+  const partyOfOne = !!party && !peers.some((p) => p.party === party);
+  useEffect(() => {
+    if (!partyOfOne) return;
+    const timer = window.setTimeout(() => {
+      link.current.party = "";
+      setParty("");
+      setNotice("Nobody is linked with you any more. Your screen is your own again.");
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [partyOfOne]);
+  // An invitation nobody answers lapses, here and there.
+  useEffect(() => {
+    if (!invite && !asked) return;
+    const timer = window.setTimeout(() => {
+      setInvite(null);
+      link.current.asked = null;
+      setAsked(null);
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [invite, asked]);
+  const linkActions = useRef({ joinParty, calledOf });
+  useEffect(() => {
+    linkActions.current = { joinParty, calledOf };
+  });
+
+  /** Go and look at what someone else is looking at (a party you are in comes along). */
+  const visit = (view: View) => {
+    const target = view.reading ?? view.comic;
+    if (target && !comics?.some((c) => c.id === target)) {
+      setNotice("That comic is not on your shelf.");
+      return;
+    }
+    applyView(view, true);
+  };
+  const describe = (view: View | null): string => {
+    if (!view) return "";
+    const title = comics?.find((c) => c.id === (view.reading ?? view.comic))?.title;
+    if (view.reading) return title ? `Reading ${title}` : "Reading a comic";
+    return title ? `On the shelf, at ${title}` : "On the shelf";
+  };
+
+  // What others do arrives here: a party's view, page pulls and bag tears; invitations; changed comics.
   useEffect(() => {
     if (!room) return;
     const offView = room.onRelay("view", (msg) => {
+      if (!sameParty(link.current.party, msg.g)) return;
       const cur = shared.current;
       if (!newer({ v: msg.v, s: msg.s }, { v: cur.v, s: cur.s })) return;
       cur.v = msg.v;
       cur.s = msg.s;
       applyView(msg.view);
     });
-    // Someone new: tell them what everyone is looking at.
-    const offHello = room.onRelay("hello", () => {
+    // Someone just joined the party: tell them what it is looking at.
+    const offHello = room.onRelay("hello", (msg) => {
+      if (!sameParty(link.current.party, msg.g)) return;
       const cur = shared.current;
-      if (cur.v > 0 && cur.last) room.relay("view", { s: cur.s, v: cur.v, view: cur.last });
+      if (!cur.last) return;
+      if (cur.v === 0) {
+        cur.v = 1;
+        cur.s = session;
+      }
+      room.relay("view", { s: cur.s, v: cur.v, view: cur.last, g: link.current.party });
     });
-    const offPull = room.onRelay("pull", (m) => stage.current?.pullLeaf(m.s, m.leaf, m.dir, m.tip));
-    const offTear = room.onRelay("tear", (m) => stage.current?.tearTo(m.key, m.p));
+    const offPull = room.onRelay("pull", (m) => {
+      if (sameParty(link.current.party, m.g)) stage.current?.pullLeaf(m.s, m.leaf, m.dir, m.tip);
+    });
+    const offTear = room.onRelay("tear", (m) => {
+      if (sameParty(link.current.party, m.g)) stage.current?.tearTo(m.key, m.p);
+    });
+    // Someone asks to link screens: it is yours to answer (already in their party: yes).
+    const offLink = room.onRelay("link", (m) => {
+      if (m.to !== session || typeof m.g !== "string" || !m.g) return;
+      if (link.current.party === m.g) room.relay("linked", { s: session, to: m.s, g: m.g, ok: true });
+      else setInvite({ from: m.s, g: m.g.slice(0, 40) });
+    });
+    const offLinked = room.onRelay("linked", (m) => {
+      const mine = link.current.asked;
+      if (m.to !== session || !mine || mine.to !== m.s || mine.g !== m.g) return;
+      link.current.asked = null;
+      setAsked(null);
+      const who = linkActions.current.calledOf(m.s);
+      if (!m.ok) return setNotice(`${who} is staying on their own page.`);
+      linkActions.current.joinParty(m.g, true);
+      setNotice(`Screens linked with ${who}.`);
+    });
     // Someone made, changed or removed a comic: look at it again, so it changes here as it does there.
     const offComic = room.onRelay("comic", (m) => {
       if (m.gone) return dropComic(m.id);
@@ -437,18 +564,25 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       offHello();
       offPull();
       offTear();
+      offLink();
+      offLinked();
       offComic();
     };
-  }, [room, applyView]);
+  }, [room, applyView, session]);
 
   // And what is done here, as it happens: a page being pulled, a bag being torn.
   const outbox = useMemo(() => {
     if (!room) return null;
     return {
-      pulls: new Trailing<{ leaf: number; dir: 1 | -1; tip: number | null }>((d) => room.relay("pull", { s: session, ...d })),
-      tears: new Trailing<{ key: string; p: number }>((d) => room.relay("tear", { s: session, ...d })),
+      // Only a party watches your pages turn and your bags tear.
+      pulls: new Trailing<{ leaf: number; dir: 1 | -1; tip: number | null }>((d) => {
+        if (party) room.relay("pull", { s: session, ...d, g: party });
+      }),
+      tears: new Trailing<{ key: string; p: number }>((d) => {
+        if (party) room.relay("tear", { s: session, ...d, g: party });
+      }),
     };
-  }, [room, session]);
+  }, [room, session, party]);
   useEffect(() => {
     if (!outbox) return;
     stage.current?.setShareHandlers({
@@ -458,19 +592,6 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       tug: (other, leaf) => keys.current.tug(other, leaf),
     });
   });
-
-  // Arriving by a link to a comic while others are here looking at something
-  // else: once caught up with the room, take everyone to the comic you came for.
-  useEffect(() => {
-    if (!arrived || !initialId) return;
-    const timer = window.setTimeout(() => {
-      const pulledAway = shared.current.s !== "" && shared.current.s !== session;
-      const target = keys.current.comics?.find((c) => c.id === initialId);
-      if (!pulledAway || !target?.pages.some((p) => p.kind === "page")) return;
-      if (keys.current.reading?.id !== initialId) keys.current.open(target, false);
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [arrived, initialId, session]);
 
   // Whoever opened it, the address names the comic open on this screen.
   useEffect(() => {
@@ -574,6 +695,10 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     setComposing(false);
     changed(fresh);
     open(fresh);
+    // Every comic made forges its maker a hero of their own: a cursor nobody else has.
+    const forged = heroBy(earnHero(fresh.id));
+    setNotice(`This comic earned you a cursor of your own: ${forged.name}, ${forged.move.toLowerCase()}.`);
+    window.setTimeout(() => window.dispatchEvent(new Event("hero-new")), 500);
   };
 
   const share = () => {
@@ -680,7 +805,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           markOpened(key);
           setSealVersion((v) => v + 1);
           const target = comics?.find((c) => c.id === key);
-          // Torn open here: it opens right away, on everyone's screen.
+          // Torn open here: it opens right away (and for a party, on their screens too).
           if ((local || openAfterSeal === key) && target?.pages.some((p) => p.kind === "page")) window.setTimeout(() => keys.current.open(target), 250);
           if (openAfterSeal === key) setOpenAfterSeal(null);
         }}
@@ -700,7 +825,26 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         </div>
 
         <div className="pointer-events-auto flex shrink-0 items-center gap-1">
-          {mounted && <PresenceStack hero={hero} />}
+          {mounted && (
+            <PresenceStack
+              hero={hero}
+              name={identity.name}
+              earned={identity.earned}
+              party={party}
+              asked={asked}
+              invite={invite ? invite.from : null}
+              describe={describe}
+              onName={(name) => writeIdentity({ name })}
+              onHero={(key) => {
+                writeIdentity({ hero: key });
+                window.setTimeout(() => window.dispatchEvent(new Event("hero-new")), 60);
+              }}
+              onLink={linkWith}
+              onUnlink={unlink}
+              onVisit={visit}
+              onAnswer={answerInvite}
+            />
+          )}
           {!reading && (comics?.length ?? 0) > 0 && (
             <button
               type="button"

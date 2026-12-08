@@ -9,7 +9,7 @@
 // squared-up it is with another hero); the stylesheet does the rest.
 
 import { useId, type CSSProperties } from "react";
-import { glowOf, heroBy, type HeroId } from "@/lib/live/heroes";
+import { glowOf, heroBy } from "@/lib/live/heroes";
 import { ARROW, CURSOR_ART, GRID, HAND, HEART, PLATE_MS, PLATES, TIP } from "./cursorArt";
 
 export type CursorState = "dormant" | "rest" | "hover" | "aim" | "blocked" | "move" | "act" | "grip" | "hit" | "suit" | "win" | "ko";
@@ -39,8 +39,8 @@ export function SuperCursor({
   size?: number;
   /** Shown as a face in a round chip: centred, without its power. */
   badge?: boolean;
-  /** Shade's disguise: another hero's cursor, or an ordinary pointing hand. */
-  guise?: HeroId | "hand";
+  /** Shade's disguise: another hero's cursor (by key), or an ordinary pointing hand. */
+  guise?: string;
 }) {
   const self = heroBy(hero);
   const suit = state === "suit" && !badge;

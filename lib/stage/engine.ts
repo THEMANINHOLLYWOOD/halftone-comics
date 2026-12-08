@@ -1227,9 +1227,12 @@ export class Stage {
     return { index, v: (hits[0].uv?.y ?? 0.5) - 0.5 };
   }
 
-  /** Which view the stage is showing: the shelf row, or one spread of the open book. */
+  /**
+   * Which view the stage is showing: the shelf row, or one spread of the open
+   * book. It names the book, because people read different comics at once.
+   */
   viewKey(): string {
-    return this.book ? `spread:${this.turnedCount}` : "shelf";
+    return this.book ? `book:${this.items[0]?.key ?? ""}:spread:${this.turnedCount}` : "shelf";
   }
 
   /** A screen point as a place on the stage (row space), for showing live heroes on every screen alike. */

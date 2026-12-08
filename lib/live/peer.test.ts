@@ -31,3 +31,30 @@ test("staying suited does not replay the suit-up", () => {
   mergePeer(peer, "s1", { hero: "hex", input: "mouse", suited: true }, 9000);
   expect(peer.suitAt).toBe(0);
 });
+
+test("a peer carries the name and party they give, tidied", () => {
+  const p = mergePeer(undefined, "s1", { hero: "gale", input: "mouse", suited: true, name: "  Dylan\n", party: "g1", rev: 2 }, 1000);
+  expect(p.name).toBe("Dylan");
+  expect(p.party).toBe("g1");
+  const q = mergePeer(undefined, "s2", { hero: "gale", input: "mouse" }, 1000);
+  expect(q.name).toBe("");
+  expect(q.party).toBe("");
+});
+
+test("a cursor that is not a hero is shown as the first hero", () => {
+  const p = mergePeer(undefined, "s1", { hero: "x:<bad>", input: "mouse" }, 1000);
+  expect(p.hero).toBe("volt");
+  const forged = mergePeer(undefined, "s2", { hero: "x:20261208-one-a1", input: "mouse" }, 1000);
+  expect(forged.hero).toBe("x:20261208-one-a1");
+});
+
+test("news that arrives late does not undo what came after it", () => {
+  // The room's list runs seconds behind what people say directly.
+  const peer = mergePeer(undefined, "s1", { hero: "hex", input: "mouse", suited: false, name: "Old", rev: 1 }, 1000);
+  mergePeer(peer, "s1", { hero: "gale", input: "mouse", suited: true, name: "New", rev: 3 }, 2000);
+  mergePeer(peer, "s1", { hero: "hex", input: "mouse", suited: false, name: "Old", rev: 2 }, 3000);
+  expect(peer.name).toBe("New");
+  expect(peer.hero).toBe("gale");
+  expect(peer.suited).toBe(true);
+  expect(peer.suitAt).toBe(2000);
+});

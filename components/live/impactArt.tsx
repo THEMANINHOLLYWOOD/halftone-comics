@@ -266,7 +266,7 @@ export function Impact({ hero, size = 84 }: { hero: HeroId; size?: number }) {
 }
 
 /** Two heroes colliding: a starburst in both their colours. */
-export function Clash({ a, b }: { a: HeroId; b: HeroId }) {
+export function Clash({ a, b }: { a: string; b: string }) {
   return (
     <svg className="clash" viewBox="-40 -40 80 80" width={150} height={150} overflow="visible" aria-hidden>
       <path className="clash-star" d={star(12, 36, 19)} fill="#ffd400" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
@@ -278,7 +278,7 @@ export function Clash({ a, b }: { a: HeroId; b: HeroId }) {
 }
 
 /** Someone arriving: a ring and streaks, in their colour, where they come in. */
-export function Warp({ hero }: { hero: HeroId }) {
+export function Warp({ hero }: { hero: string }) {
   const glow = glowOf(heroBy(hero));
   return (
     <svg className="warp" viewBox="-20 -20 40 40" width={70} height={70} overflow="visible" aria-hidden>
