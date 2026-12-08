@@ -65,6 +65,14 @@ export function filmKey(sheets: FilmSheet[]): string {
   return (hash >>> 0).toString(36).padStart(7, "0");
 }
 
+/**
+ * How long a film may be kept, and by whom: the browser, for a day. Never the
+ * CDN in front of the site: it answers a request for part of a film with the
+ * whole film, and players that ask for parts (Safari, link previews) then
+ * refuse to play it. The site answers parts itself (see `byteRange`).
+ */
+export const FILM_CACHE = "public, max-age=86400";
+
 export function filmPath(id: string, key: string): string {
   return `comics/${id}/film.${key}.mp4`;
 }

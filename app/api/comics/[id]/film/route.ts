@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { byteRange } from "@/lib/film";
+import { byteRange, FILM_CACHE } from "@/lib/film";
 import { comicFilm } from "@/lib/film-make";
 import { fail } from "@/lib/http";
 import { getComic, NotFoundError } from "@/lib/library";
@@ -11,8 +11,8 @@ type Context = { params: Promise<{ id: string }> };
 /**
  * A comic's own looping share film (see lib/film.ts): made the first time it
  * is asked for, then served from storage. The address carries the film's
- * version (`?v=`), so what the CDN keeps is never out of date. Players ask for
- * a film in parts, so parts are answered too.
+ * version (`?v=`), so what a browser keeps is never out of date. Players ask
+ * for a film in parts, so parts are answered too.
  */
 export async function GET(request: NextRequest, { params }: Context) {
   try {
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: Context) {
     const headers = new Headers({
       "content-type": "video/mp4",
       "accept-ranges": "bytes",
-      "cache-control": "public, max-age=86400, s-maxage=31536000",
+      "cache-control": FILM_CACHE,
     });
     if (request.nextUrl.searchParams.has("download")) {
       const name = comic.title.replace(/[^\w .()-]+/g, "").trim() || "comic";

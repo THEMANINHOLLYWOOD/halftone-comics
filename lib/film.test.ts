@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { byteRange, FILM, filmArgs, filmKey, filmPath, filmSheets, filmUrl } from "./film";
+import { byteRange, FILM, FILM_CACHE, filmArgs, filmKey, filmPath, filmSheets, filmUrl } from "./film";
 import type { Comic, ComicPage } from "./types";
 
 const sheet = (id: string, kind: ComicPage["kind"], rev = 1, status: ComicPage["status"] = "ready"): ComicPage => ({
@@ -131,4 +131,11 @@ test("every sheet reaches the dissolve at a stated, constant frame rate", () => 
   const clips = graph.split(";").filter((part) => /^\[\d:v\]/.test(part));
   expect(clips).toHaveLength(4);
   for (const [i, clip] of clips.entries()) expect(clip.endsWith(`,fps=${FILM.fps}[v${i}]`), clip.slice(-60)).toBe(true);
+});
+
+test("a film is kept by the browser, never by the CDN in front of the site", () => {
+  // The CDN answers a request for part of a film with the whole film (measured on Vercel, 8 December 2026),
+  // and players that ask for parts (Safari, link previews) then refuse to play it. The site itself answers parts.
+  expect(FILM_CACHE).not.toMatch(/s-maxage|stale-while-revalidate/);
+  expect(FILM_CACHE).toMatch(/\bmax-age=\d+/);
 });
