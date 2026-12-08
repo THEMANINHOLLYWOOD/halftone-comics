@@ -136,6 +136,8 @@ test("every sheet reaches the dissolve at a stated, constant frame rate", () => 
 test("a film is kept by the browser, never by the CDN in front of the site", () => {
   // The CDN answers a request for part of a film with the whole film (measured on Vercel, 8 December 2026),
   // and players that ask for parts (Safari, link previews) then refuse to play it. The site itself answers parts.
-  expect(FILM_CACHE).not.toMatch(/s-maxage|stale-while-revalidate/);
+  // "public" alone is enough for the CDN to keep it (seen on the live site), so it says "private".
+  expect(FILM_CACHE.split(",").map((part) => part.trim())).toContain("private");
+  expect(FILM_CACHE).not.toMatch(/public|s-maxage|stale-while-revalidate/);
   expect(FILM_CACHE).toMatch(/\bmax-age=\d+/);
 });

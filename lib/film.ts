@@ -69,9 +69,11 @@ export function filmKey(sheets: FilmSheet[]): string {
  * How long a film may be kept, and by whom: the browser, for a day. Never the
  * CDN in front of the site: it answers a request for part of a film with the
  * whole film, and players that ask for parts (Safari, link previews) then
- * refuse to play it. The site answers parts itself (see `byteRange`).
+ * refuse to play it. The site answers parts itself (see `byteRange`). It has
+ * to say "private": the CDN keeps anything marked "public", with or without
+ * `s-maxage`.
  */
-export const FILM_CACHE = "public, max-age=86400";
+export const FILM_CACHE = "private, max-age=86400";
 
 export function filmPath(id: string, key: string): string {
   return `comics/${id}/film.${key}.mp4`;
