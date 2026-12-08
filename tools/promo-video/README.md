@@ -17,9 +17,10 @@ over a soft, out-of-focus backdrop. Three people's cursors share the page:
 
 The comic is *Sense of Sight* (No. 5), made on the site.
 
-A 720p copy, `public/comics-made-live.mp4`, is the video link previews play
-for the site (the `og:video` in `app/layout.tsx`). It goes live with the next
-deploy.
+A 720p copy, `public/comics-made-live.mp4`, is served at
+`/comics-made-live.mp4`. It was the video link previews play for the site (the
+`og:video` in `app/layout.tsx`) for a day; since 8 December 2026 that is the
+Pianissimo film again, `public/pianissimo-made.mp4` (`tools/share-video`).
 
 ## Make it
 
