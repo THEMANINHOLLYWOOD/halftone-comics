@@ -56,7 +56,7 @@ export function Breakdown({ page }: { page: "nano" | "openai" }) {
         </header>
         <div className="grid gap-4 sm:grid-cols-2">
           {items.map((s, i) => (
-            <ShowcaseCard key={s.id} s={s} index={i} example={examples[s.id]} loading={loading} src={s.from ? mainOf(examples[s.from]) : undefined} />
+            <ShowcaseCard key={s.id} s={s} index={i} example={examples[s.sameExampleAs ?? s.id]} loading={loading} src={s.from ? mainOf(examples[s.from]) : undefined} />
           ))}
         </div>
         <p className="mt-10 text-center text-[12px] text-mute">Every picture here was made by the model named on it, once, and kept. Prices are what that run cost.</p>

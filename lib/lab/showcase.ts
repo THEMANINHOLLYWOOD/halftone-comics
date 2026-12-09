@@ -32,6 +32,8 @@ export interface Showcase {
   circle?: [number, number, number];
   /** No live example; the card links straight to the playground. */
   noExample?: boolean;
+  /** Show another entry's example instead of making a new one. */
+  sameExampleAs?: string;
   credit?: Credit;
   /** For the feed: when it was added (ISO). */
   added?: string;
@@ -274,6 +276,8 @@ export const SHOWCASE: Showcase[] = [
     model: "nano",
     tool: "depth",
     from: "nano-create",
+    noExample: true,
+    sameExampleAs: "tech-alive",
     credit: { name: "ImagineArt", handle: "@ImagineArt_X", url: "https://x.com/ImagineArt_X/status/2130684796959391889" },
     added: "2026-12-09T18:25:00Z",
   },

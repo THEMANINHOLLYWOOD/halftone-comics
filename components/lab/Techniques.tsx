@@ -38,10 +38,10 @@ export function Techniques({ onTry }: { onTry: (t: TryIt) => void }) {
                 <ShowcaseCard
                   key={s.id}
                   s={s}
-                  example={examples[s.id]}
+                  example={examples[s.sameExampleAs ?? s.id]}
                   loading={loading}
                   src={src}
-                  onTry={() => onTry({ model: s.model, tool: s.tool, prompt: s.prompt, aspect: s.aspect, scene: s.scene, src })}
+                  onTry={() => onTry({ model: s.model, tool: s.tool, prompt: s.prompt, aspect: s.aspect, scene: s.scene, src, result: s.sameExampleAs ? examples[s.sameExampleAs]?.outputs : undefined })}
                 />
               );
             })}

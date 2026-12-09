@@ -68,7 +68,18 @@ export function MeshViewer({ color, depth, normal }: { color: string; depth: str
     if (!el) return;
     let stop = false;
     let raf = 0;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio < 2, alpha: true, powerPreference: "high-performance" });
+    } catch {
+      queueMicrotask(() => setError("This browser can't show 3D. Try Tilt instead."));
+      return;
+    }
+    renderer.domElement.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      cancelAnimationFrame(raf);
+      setError("The 3D view stopped. Try Tilt instead.");
+    });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     el.appendChild(renderer.domElement);
