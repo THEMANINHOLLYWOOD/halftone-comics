@@ -18,7 +18,8 @@ import { getEra } from "./eras";
 import { artistRoutes, DEFAULT_ARTIST, fallbackArtist, getArtist, houseOf } from "./artists";
 import { logCost, modelId } from "./costs";
 import { addCost, priceCall } from "./prices";
-import { drawWith, serverKeys, type Reference } from "./draw";
+import { drawWith, serverKeys, type Drawn, type Reference } from "./draw";
+import { bestTake, CLEAN, fixNote, inspectSheet, REDRAWS, type Inspection } from "./inspect";
 import {
   BILLING_MESSAGE,
   deleteFile,
@@ -125,6 +126,12 @@ const FILM_ROOM_MS = 45_000;
 /** A job that has not checked in for this long was cut off. */
 const STALE_MS = 7 * 60_000;
 const DRAW_BATCH = 3;
+/** The longest the art check may look at one take. */
+const INSPECT_MS = 25_000;
+/** Do not draw a failed take again with less than this left in the run. */
+const REDRAW_RESERVE_MS = 110_000;
+/** The art check runs unless COMIC_INSPECT=off. */
+const inspecting = () => process.env.COMIC_INSPECT !== "off";
 const MAX_ATTEMPTS = 3;
 /** Research gets at most this long, and only what is left once the script's own time is set aside. */
 const RESEARCH_BUDGET_MS = 30_000;
@@ -1055,11 +1062,38 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
     prompt = `${base}\n\nAlso: ${page.edit.prompt}`;
   }
 
-  const drawn = await drawWith(artist.id, { prompt, refs: kept, deadline });
   const rev = (page.rev ?? 0) + 1;
-  await logCost(id, { kind: "sheet", model: drawn.artist, page: pageId, rev, refs: kept.length, usage: drawn.usage });
-  // The page carries what it has cost, in the open, so its tag can show it (the full log stays private).
-  const spent = priceCall(drawn.artist, drawn.usage, kept.length).usd;
+  // Every take is checked for slips a reader would stop at (anatomy, hands, faces, garbled words)
+  // before anyone sees it; a failed take is drawn again, told what was wrong, and the cleanest is kept.
+  const brief =
+    page.kind === "page"
+      ? [words!.summary, ...words!.panels.map((p, i) => `Panel ${i + 1}: ${p.action}${p.dialogue?.length ? ` Words: ${p.dialogue.map((d) => d.text).join(" / ")}` : ""}`)].join("\n")
+      : page.kind === "cover"
+        ? `The front cover: ${script.cover.concept} Title: ${script.title}.${script.cover.blurb ? ` Cover line: ${script.cover.blurb}` : ""}`
+        : `The back cover: ${script.back.concept}`;
+  const meter: Meter = (model, usage) => void logCost(id, { kind: "check", model: modelId(model), page: pageId, rev, usage });
+  const takes: { take: Drawn; found: Inspection }[] = [];
+  let spent = 0;
+  let drawn: Drawn | null = await drawWith(artist.id, { prompt, refs: kept, deadline });
+  for (let tries = 0; drawn; tries += 1) {
+    await logCost(id, { kind: "sheet", model: drawn.artist, page: pageId, rev, refs: kept.length, usage: drawn.usage });
+    // The page carries what it has cost, in the open, so its tag can show it (the full log stays private).
+    spent += priceCall(drawn.artist, drawn.usage, kept.length).usd;
+    const found: Inspection = inspecting()
+      ? await inspectSheet({ picture: drawn.data, mime: drawn.mime, brief, meter, timeoutMs: Math.min(INSPECT_MS, deadline - Date.now() - 45_000) })
+      : CLEAN;
+    takes.push({ take: drawn, found });
+    if (found.pass && inspecting()) console.info(`[inspect] ${id}/${pageId} take ${tries + 1} passed`);
+    if (found.pass || tries >= REDRAWS || deadline - Date.now() < REDRAW_RESERVE_MS) break;
+    console.warn(`[inspect] ${id}/${pageId} take ${tries + 1} rejected: ${found.problems.join(" | ")}`);
+    drawn = await drawWith(artist.id, { prompt: `${prompt}\n\n${fixNote(found)}`, refs: kept, deadline }).catch((error) => {
+      console.warn(`[inspect] ${id}/${pageId} redraw failed, keeping the best take so far:`, (error as Error)?.message ?? error);
+      return null;
+    });
+  }
+  const best = bestTake(takes);
+  drawn = best.take;
+  if (!best.found.pass) console.warn(`[inspect] ${id}/${pageId}: no clean take in ${takes.length}, kept the least bad`);
   const urls = await saveSheet(id, page, rev, drawn.data, drawn.mime);
   await updateComic(id, (c) => {
     const target = c.pages.find((p) => p.id === pageId);

@@ -24,6 +24,19 @@ export function BuildLine({ comic }: { comic: Comic }) {
   // What the drawing has cost so far, page by page and in all.
   const costs = comic.pages.map((page) => pageCost(page));
   const spent = costs.reduce((sum, c) => sum + (c?.usd ?? 0), 0);
+  // A redraw of one sheet is not a new comic: no strip of sheets, no steps, one quiet line.
+  // The sheet itself stays where it is, under a veil (see ../RedrawVeil.tsx).
+  if (again) {
+    return (
+      <p className="glass pointer-events-auto flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-3 text-[12.5px]" role="status" aria-live="polite">
+        <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-ink" aria-hidden />
+        <span>
+          Redrawing {name}
+          <span className="build-dots" aria-hidden />
+        </span>
+      </p>
+    );
+  }
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-1.5" role="status" aria-live="polite">
       <ol className="flex items-start gap-1" aria-label={`${done} of ${total} sheets drawn`}>

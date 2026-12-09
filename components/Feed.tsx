@@ -167,7 +167,7 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
         {pages.map((p, i) => (
           <div
             key={p.id}
-            className={`relative grid h-full w-full shrink-0 snap-center place-items-center [perspective:1100px] px-2 pt-[calc(env(safe-area-inset-top)+3.75rem)] ${
+            className={`relative grid h-full w-full shrink-0 snap-center place-items-center px-2 pt-[calc(env(safe-area-inset-top)+3.75rem)] ${
               busy ? "pb-[calc(env(safe-area-inset-bottom)+14rem)]" : "pb-[calc(env(safe-area-inset-bottom)+8.25rem)]"
             }`}
           >
@@ -306,9 +306,11 @@ function MoreSheet({
 /** One sheet, fitted to the screen. Far-away sheets keep their place but load nothing. */
 function Sheet({ page, load, label }: { page: ComicPage; load: boolean; label: string }) {
   const [loaded, setLoaded] = useState(false);
-  const ready = page.status === "ready" && page.urls;
+  // A page being redrawn keeps its drawing on screen, veiled, until the new one arrives.
+  const redrawing = page.status === "pending" && !!page.urls;
+  const ready = (page.status === "ready" || redrawing) && page.urls;
   return (
-    <div className="portal-x relative flex h-full w-full items-center justify-center">
+    <div className="relative flex h-full w-full items-center justify-center">
       {ready && load ? (
         // eslint-disable-next-line @next/next/no-img-element -- stored at fixed widths already; srcset picks one
         <img
@@ -319,9 +321,18 @@ function Sheet({ page, load, label }: { page: ComicPage; load: boolean; label: s
           decoding="async"
           draggable={false}
           onLoad={() => setLoaded(true)}
-          className={`max-h-full max-w-full rounded-[3px] object-contain shadow-[0_2px_4px_rgb(0_0_0/0.12),0_18px_40px_-20px_rgb(0_0_0/0.55)] transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
+          className={`max-h-full max-w-full rounded-[3px] object-contain shadow-[0_1px_3px_rgb(0_0_0/0.14)] transition-opacity duration-300 ${loaded ? (redrawing ? "redraw-img" : "opacity-100") : "opacity-0"}`}
         />
-      ) : (
+      ) : null}
+      {ready && load && redrawing && (
+        <span className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center" role="status" aria-live="polite">
+          <span className="glass flex items-center gap-2 rounded-full px-3 py-1.5 text-[12.5px] text-ink">
+            <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-ink" aria-hidden />
+            Redrawing this page
+          </span>
+        </span>
+      )}
+      {ready && load ? null : (
         <div className={`aspect-[2/3] max-h-full w-full max-w-[min(100%,calc((100dvh-12rem)*2/3))] rounded-[3px] ${page.status === "pending" ? "build-shimmer" : page.status === "failed" ? "bg-accent/10" : "bg-ink/5"}`}>
           {page.status === "failed" && <p className="grid h-full place-items-center px-6 text-center text-[13px] text-accent">{page.error ?? "This page could not be drawn."}</p>}
         </div>

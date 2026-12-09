@@ -97,6 +97,12 @@ export function scriptSystem(
     hasVideo
       ? "- A video was supplied. Adapt the ENTIRE video from its first second to its last, in order, spread evenly across the pages; do not stop partway and do not skip its ending. Give every panel a `timestamp`: the second of the video that panel is drawn from. Timestamps must be real moments that are actually in the video and must increase through the book. Lift dialogue from what is actually said, trimmed to fit."
       : "- No video was supplied, so leave every `timestamp` out.",
+    ...(hasVideo
+      ? [
+          "- Treat the video as footage to be re-shot as a comic, not traced. Keep its strongest camera angles, and ALSO invent angles of the very same place that the footage never shows: a high overhead looking straight down, a low angle from the ground, the reverse shot from behind the subject, an extreme close-up of a telling detail, a wide establishing view that takes in the whole setting. At least a third of the panels should be angles the footage does not have. Keep the place, the light, the weather and every person exactly as the footage shows them; only the camera moves. A panel with an invented angle still takes the `timestamp` of the moment it shows.",
+        ]
+      : []),
+    "- When the material includes a screenplay, adapt it scene by scene in order: its scene headings become the settings, its action lines become what is drawn, and its dialogue is kept in the characters' own words, trimmed to fit. Do not rewrite its plot.",
     "- Characters: list everyone who appears. `look` is a drawing brief an artist can follow on every page: age range, build, hair, skin tone, face, and the exact clothes with colours. Use names given by the user or spoken in the source; if a real person is unnamed, give them a short descriptive nickname instead of guessing a name." +
       (hasVideo ? " For each character give the `timestamp` where they are seen most clearly, facing the camera." : ""),
     ...FILM_GRAMMAR,

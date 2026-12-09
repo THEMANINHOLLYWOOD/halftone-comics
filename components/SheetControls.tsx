@@ -77,19 +77,30 @@ export function SheetControls({ ref, ...props }: Props) {
           {comic.title}
         </h1>
         {props.spread ? (
+          // Two pages open: one label for the spread, and two small numbers to say which one the buttons act on.
           <p className={`${quiet} mt-0.5 flex items-center justify-center gap-1 text-mute`}>
-            <span className="truncate">{era.name} · No. {comic.issue ?? 1} ·</span>
-            {([0, 1] as const).map((side) => (
-              <button
-                key={side}
-                type="button"
-                aria-pressed={props.spread!.side === side}
-                onClick={() => props.spread!.onSide(side)}
-                className={`pointer-events-auto h-7 rounded-full px-2 ${props.spread!.side === side ? "bg-ink text-paper" : "hover:text-ink"}`}
-              >
-                {side === 0 ? props.spread!.left : props.spread!.right}
-              </button>
-            ))}
+            <span className="truncate">
+              {era.name} · No. {comic.issue ?? 1} · {spreadWord(props.spread.left, props.spread.right)}
+            </span>
+            <span className="flex items-center rounded-full bg-ink/5 p-0.5" role="group" aria-label="Which open page">
+              {([0, 1] as const).map((side) => {
+                const label = side === 0 ? props.spread!.left : props.spread!.right;
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    aria-pressed={props.spread!.side === side}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => props.spread!.onSide(side)}
+                    className={`pointer-events-auto h-6 min-w-6 rounded-full px-1.5 tabular-nums transition-colors ${props.spread!.side === side ? "bg-ink text-paper" : "hover:text-ink"}`}
+                  >
+                    {shortPage(label)}
+                  </button>
+                );
+              })}
+            </span>
+            {ofTotal(props.spread.left, props.spread.right) && <span>{ofTotal(props.spread.left, props.spread.right)}</span>}
           </p>
         ) : (
           <p className={`${quiet} mt-0.5 truncate text-mute`}>
@@ -248,4 +259,21 @@ export function ModelTag({ label }: { label: string }) {
       {label}
     </span>
   );
+}
+
+/** "Page 3 of 8" → "3"; "Cover" and "Back cover" stay words. */
+export function shortPage(label: string): string {
+  const m = /^Page (\d+) of \d+$/.exec(label);
+  return m ? m[1] : label === "Back cover" ? "Back" : label;
+}
+
+/** "of 8", when either open page is a numbered one. */
+export function ofTotal(left: string, right: string): string {
+  const m = /of (\d+)$/.exec(left) ?? /of (\d+)$/.exec(right);
+  return m ? `of ${m[1]}` : "";
+}
+
+/** The word before the two numbers: "Pages" for two numbered pages, else nothing. */
+export function spreadWord(left: string, right: string): string {
+  return /^Page \d/.test(left) && /^Page \d/.test(right) ? "Pages" : "Open";
 }

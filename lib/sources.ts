@@ -13,6 +13,7 @@ import { Readable } from "node:stream";
 import { pipeline as pump } from "node:stream/promises";
 import { promisify } from "node:util";
 import sharp from "sharp";
+import { documentText, looksLikeScreenplay, WRITTEN } from "./documents";
 import { checkFile, uploadFile } from "./gemini";
 import { privatePath } from "./library";
 import { downloadToTemp, writeBytes } from "./storage";
@@ -39,6 +40,9 @@ const EXT_MIME: Record<string, string> = {
   xls: "application/vnd.ms-excel",
   txt: "text/plain", md: "text/markdown", csv: "text/csv", json: "application/json",
   srt: "text/plain", vtt: "text/vtt", html: "text/html", rtf: "text/rtf",
+  fountain: "text/plain", spmd: "text/plain", fdx: "application/xml", xml: "application/xml",
+  yaml: "text/plain", yml: "text/plain", log: "text/plain", tex: "text/plain",
+  highland: "application/zip", celtx: "application/zip", odt: "application/vnd.oasis.opendocument.text",
 };
 
 const DOCUMENT_MIMES = new Set(
@@ -46,6 +50,8 @@ const DOCUMENT_MIMES = new Set(
     .filter(([ext]) => ["pdf", "docx", "doc", "pptx", "ppt", "xlsx", "xls"].includes(ext))
     .map(([, mime]) => mime),
 );
+
+const extOf = (name: string) => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
 
 /** Work out what a file is from its name and the type the browser reported. */
 export function classify(name: string, reported: string): { mime: string; kind: SourceKind } {
@@ -298,6 +304,15 @@ async function sendToGemini(
 
 async function readFileItem(ctx: IngestContext, filePath: string, name: string, reported: string, origin: "upload" | "link") {
   const { mime, kind } = classify(name, reported);
+  // Screenplays and office files are read here, so nothing depends on a model opening them.
+  const written = WRITTEN.has(extOf(name)) ? documentText(name, await readFile(filePath)) : null;
+  if (written) {
+    const screenplay = looksLikeScreenplay(written);
+    ctx.state.sources.push({ kind: "text", text: `${screenplay ? "Screenplay" : "Document"} — ${name}:\n${clip(written, screenplay ? 160_000 : TEXT_LIMIT)}` });
+    if (screenplay) ctx.state.notes.push(`${name} is a screenplay: adapt its scenes in order, using its scene headings, action and dialogue.`);
+    ctx.state.shown.push({ kind: origin === "upload" ? "document" : "link", name });
+    return;
+  }
   if (kind === "image") {
     // Uploads are read first and in order, so the cursor is the upload's own number.
     await addPhoto(ctx, filePath, name, origin === "upload" ? ctx.state.cursor : undefined);
@@ -313,7 +328,10 @@ async function readFileItem(ctx: IngestContext, filePath: string, name: string, 
       ctx.state.notes.push(`${name}: not a format the studio can read, skipped.`);
       return;
     }
-    ctx.state.sources.push({ kind: "text", text: `Text — ${name}:\n${clip(buffer.toString("utf8"))}` });
+    const words = buffer.toString("utf8");
+    const screenplay = looksLikeScreenplay(words);
+    ctx.state.sources.push({ kind: "text", text: `${screenplay ? "Screenplay" : "Text"} — ${name}:\n${clip(words, screenplay ? 160_000 : TEXT_LIMIT)}` });
+    if (screenplay) ctx.state.notes.push(`${name} is a screenplay: adapt its scenes in order, using its scene headings, action and dialogue.`);
   }
   ctx.state.shown.push({ kind: origin === "upload" ? kind : "link", name });
 }

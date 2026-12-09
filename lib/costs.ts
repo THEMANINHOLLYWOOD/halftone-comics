@@ -13,7 +13,7 @@ import type { Comic } from "./types";
 
 export { modelId, PRICES, priceCall } from "./prices";
 
-export type CostKind = "script" | "research" | "sheet" | "poster" | "letters";
+export type CostKind = "script" | "research" | "sheet" | "poster" | "letters" | "check";
 
 export type { Usage } from "./prices";
 

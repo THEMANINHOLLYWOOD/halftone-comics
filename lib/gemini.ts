@@ -269,6 +269,51 @@ export async function askJson(options: {
   throw lastError;
 }
 
+/**
+ * One look at a picture, answered in JSON: the strongest model first, no
+ * automatic retries, a hard limit on the whole call. For checks that must
+ * never hold a comic up for long (see ./inspect.ts).
+ */
+export async function lookJson(options: {
+  prompt: string;
+  system: string;
+  schema: Record<string, unknown>;
+  picture: Buffer;
+  mime?: string;
+  timeoutMs: number;
+  meter?: Meter;
+}): Promise<Record<string, unknown>> {
+  const until = Date.now() + options.timeoutMs;
+  let lastError: unknown = new TimeoutError("No time to look.");
+  for (const model of MODELS.text) {
+    const left = until - Date.now();
+    if (left < 2000) break;
+    try {
+      const interaction = await withTimeout(
+        "Looking",
+        gemini().interactions.create(
+          {
+            model,
+            input: asInput([text(options.prompt), image(options.picture, options.mime ?? "image/jpeg")]),
+            system_instruction: options.system,
+            response_format: { type: "text" as const, mime_type: "application/json", schema: options.schema },
+            store: false,
+          },
+          { maxRetries: 0, timeout: left, signal: AbortSignal.timeout(left) },
+        ),
+        left,
+      );
+      note(options.meter, model, interaction);
+      const answer = looseJson(interaction.output_text);
+      if (answer) return answer;
+      lastError = new Error(`The model did not answer in JSON (status: ${interaction.status ?? "unknown"}).`);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 /** One attempt at drawing with a Gemini image model, using this server's Gemini key. */
 export async function generateImage(options: {
   parts: Part[];

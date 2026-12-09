@@ -44,6 +44,7 @@ import { Feed } from "./Feed";
 import { NewsSlip } from "./NewsSlip";
 import { Board } from "./board/Board";
 import { EditPanel } from "./EditPanel";
+import { RedrawVeil } from "./RedrawVeil";
 import { IconBack, IconClose, IconGrid, IconPlus } from "./icons";
 import { LetterLayer } from "./LetterLayer";
 import { MarkLayer } from "./MarkLayer";
@@ -1163,6 +1164,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         </p>
       )}
 
+      {comic && page?.status === "pending" && !!page.rev && !boardOpen && !indexOpen && (
+        <RedrawVeil getRect={sheetRect} label={`Redrawing ${page.kind === "cover" ? "the cover" : page.kind === "back" ? "the back cover" : pageLabel(comic, page).split(" of ")[0].toLowerCase()}`} />
+      )}
       {editOpen && !boardOpen && page?.status === "ready" && <MarkLayer getRect={sheetRect} marks={marks} onChange={setMarks} quiet={page.kind === "page"} />}
       {editOpen && !boardOpen && comic && page?.status === "ready" && page.kind === "page" && <LetterLayer getRect={sheetRect} comic={comic} page={page} />}
       {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} hint={!touring} />}
