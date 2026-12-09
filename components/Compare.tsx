@@ -212,7 +212,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                   onPointerCancel={() => (drag.current = null)}
                   aria-pressed={pick === side}
                   aria-label={`Use ${side === "a" ? byA : byB}'s ${pageLabel(a, pa).toLowerCase()}`}
-                  className={`relative touch-pan-y overflow-hidden rounded-[3px] bg-white transition-shadow ${
+                  className={`relative touch-pan-y overflow-hidden rounded-[3px] bg-[#1f1f23] transition-shadow ${
                     pick === side ? "ring-[3px] ring-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.6)]" : "ring-1 ring-line opacity-80"
                   }`}
                   style={{ width: "min(calc(50cqw - 0.25rem), calc(100cqh * 2 / 3))", aspectRatio: "2 / 3" }}
@@ -236,7 +236,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                 drag.current = null;
                 setDragging(false);
               }}
-              className="relative cursor-ew-resize touch-none overflow-hidden rounded-[3px] bg-white shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_2px_4px_rgb(0_0_0/0.5),0_30px_60px_-24px_rgb(0_0_0/0.95)] select-none"
+              className="relative cursor-ew-resize touch-none overflow-hidden rounded-[3px] bg-[#1f1f23] shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_2px_4px_rgb(0_0_0/0.5),0_30px_60px_-24px_rgb(0_0_0/0.95)] select-none"
               style={{ width: "min(100cqw, calc(100cqh * 2 / 3))", aspectRatio: "2 / 3" }}
               aria-label={MODES.find((m) => m.key === mode)?.hint}
             >
@@ -328,7 +328,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                 aria-label={`${label}: ${side === "a" ? houseA : houseB}`}
                 className="flex flex-col items-center gap-0.5"
               >
-                <span className={`relative block h-[42px] w-[28px] overflow-hidden rounded-[2px] bg-white transition-all ${i === at ? "-translate-y-0.5 ring-2 ring-ink" : "ring-1 ring-line"}`}>
+                <span className={`relative block h-[42px] w-[28px] overflow-hidden rounded-[2px] bg-[#1f1f23] transition-all ${i === at ? "-translate-y-0.5 ring-2 ring-ink" : "ring-1 ring-line"}`}>
                   {page?.urls ? (
                     // eslint-disable-next-line @next/next/no-img-element -- a 320px thumbnail
                     <img key={page.urls.w320} src={page.urls.w320} alt="" className="build-in h-full w-full object-cover" />
