@@ -60,7 +60,8 @@ export type LabTool =
   | "upscale"
   | "animate"
   | "translate"
-  | "paint3d";
+  | "paint3d"
+  | "glass";
 
 export interface LabToolInfo {
   key: LabTool;
@@ -93,6 +94,7 @@ export const LAB_TOOLS: LabToolInfo[] = [
   { key: "upscale", name: "4K", line: "Sharper and bigger, nothing changed", models: ["nano"], needsImage: true, wantsPrompt: false, placeholder: "" },
   { key: "animate", name: "Animate", line: "A looping GIF", models: ["sunburst", "flare"], needsImage: false, wantsPrompt: true, placeholder: "What moves?" },
   { key: "translate", name: "Translate", line: "Same design, another language", models: ["nano", "sunburst"], needsImage: true, wantsPrompt: true, placeholder: "Which language?" },
+  { key: "glass", name: "Glass", line: "See-through glass over your picture or a pattern", models: ["nano"], needsImage: false, wantsPrompt: true, optional: true, placeholder: "Which glass? Empty means a crystal set" },
   { key: "paint3d", name: "Paint 3D", line: "Texture a 3D model", models: ["nano"], needsImage: true, wantsPrompt: true, placeholder: "Mossy granite, gold leaf…", hidden: true },
 ];
 
@@ -145,6 +147,7 @@ export function estimate(model: LabModel, tool: LabTool): number {
     if (tool === "upscale") return 0.113;
     if (tool === "layers") return 0.2;
     if (tool === "depth") return 0.08;
+    if (tool === "glass") return 0.16;
     return 0.04;
   }
   const base = model === "flare" ? 0.03 : 0.06;

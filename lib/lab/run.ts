@@ -35,7 +35,7 @@ export interface RunInput {
 export interface RunOutput {
   url: string;
   mime: string;
-  kind: "image" | "svg" | "gif" | "layer" | "depth" | "normal";
+  kind: "image" | "svg" | "gif" | "layer" | "depth" | "normal" | "glass" | "caustic" | "backdrop";
   label?: string;
 }
 
@@ -198,6 +198,12 @@ export function promptFor(tool: LabTool, input: RunInput): string {
         "Paint it consistently across all four views as one object. Keep every silhouette, contour, the camera angles and the 2x2 layout exactly; keep the plain flat mid-grey background; no new objects, no text.",
         style,
       );
+    case "glass":
+      return join(
+        `${said || "A small still life of clear crystal objects: a faceted tumbler, a glass ring, a triangular prism and a clear sphere"}, made of clear optical glass, centred with space around it.`,
+        "Real partial transparency: the background is fully transparent, and the glass itself is see-through, mostly 10 to 40 percent opaque, so whatever is placed behind it shows through. Keep bright highlights and dark refracting edges opaque, and let thicker glass be a little more opaque. Soft studio light, no table, no floor, no shadow, no backdrop, no text.",
+        style,
+      );
     default:
       return said;
   }
@@ -207,6 +213,14 @@ const DEPTH_PROMPT =
   "Output a monocular depth map of this exact image, pixel-aligned with it: a smooth grayscale image where the nearest surfaces are white and the farthest are black. No texture, no edges drawn, no text, nothing else.";
 const NORMAL_PROMPT =
   "Output camera-space surface normals of this exact image as an RGB normal map, pixel-aligned with it: red is x to the right, green is y up, blue is z toward the camera, so a surface facing the camera is (128,128,255). No texture, no text, nothing else.";
+
+const CAUSTIC_PROMPT =
+  "This is clear glass on a grey background. Output only the light it would throw onto a flat white table below it, lit by one hard light from the upper left: bright caustic patterns, focused glints and thin rainbow edges where light passes through the glass, falling just below and to the lower right of each object, on pure black. Draw no objects, no shadows, no table, no text; everything else is black.";
+
+/** A see-through picture laid on flat grey, so the map prompts see the glass clearly. */
+async function onGrey(p: Out): Promise<Buffer> {
+  return sharp(p.data).flatten({ background: "#808080" }).jpeg({ quality: 92 }).toBuffer();
+}
 
 export async function runLab(input: RunInput, signal?: AbortSignal): Promise<RunResult> {
   const started = Date.now();
@@ -326,6 +340,27 @@ export async function runLab(input: RunInput, signal?: AbortSignal): Promise<Run
       case "upscale": {
         const r = await call([img(base!.data, base!.mime)], { task: "upscale", size: "4K", thinking: undefined });
         for (const o of r.images) await keep(o, "image", "4K");
+        break;
+      }
+      case "glass": {
+        // 1. The glass on a transparent background, see-through in its body.
+        const g = await call([...refParts, words(prompt)], { background: "transparent", mime: "image/png", aspect: base ? ratio : input.aspect || "4:3" });
+        const glass = g.images[0];
+        if (!glass) throw new Error("No glass came back. Try again.");
+        // 2. Its surface directions, depth and the light it throws, all read from that same picture.
+        const grey = await onGrey(glass);
+        const gm = await sharp(glass.data).metadata();
+        const same = nearestRatio(gm.width ?? 1024, gm.height ?? 1024);
+        const [n, d, c] = await Promise.all([
+          call([img(grey, "image/jpeg"), words(NORMAL_PROMPT)], { mime: "image/png", aspect: same }),
+          call([img(grey, "image/jpeg"), words(DEPTH_PROMPT)], { mime: "image/png", aspect: same }),
+          call([img(grey, "image/jpeg"), words(CAUSTIC_PROMPT)], { mime: "image/png", aspect: same }),
+        ]);
+        await keep(glass, "glass", "Glass");
+        if (n.images[0]) await keep(n.images[0], "normal", "Normals");
+        if (d.images[0]) await keep(d.images[0], "depth", "Depth");
+        if (c.images[0]) await keep(c.images[0], "caustic", "Caustics");
+        if (base) await keep({ data: base.data, mime: base.mime }, "backdrop", "Behind the glass");
         break;
       }
       case "paint3d": {

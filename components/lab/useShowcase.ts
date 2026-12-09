@@ -26,5 +26,5 @@ export const mainOf = (e: Example | undefined) => e?.outputs.find((o) => o.kind 
 /** What a card shows: the picture people will recognise first. */
 export function coverOf(e: Example | undefined): string | undefined {
   if (!e) return undefined;
-  return (e.outputs.find((o) => o.kind === "image" || o.kind === "gif") ?? e.outputs.find((o) => o.kind === "svg") ?? e.outputs[0])?.url;
+  return (e.outputs.find((o) => o.kind === "image" || o.kind === "gif" || o.kind === "glass") ?? e.outputs.find((o) => o.kind === "svg") ?? e.outputs[0])?.url;
 }

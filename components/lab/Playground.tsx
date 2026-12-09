@@ -13,11 +13,13 @@ import { ASPECTS, estimate, FONTS, LAB_MODELS, LAB_TOOLS, labModel, labTool, mon
 import type { RunInput, RunOutput } from "@/lib/lab/run";
 import { useSession } from "@/lib/session";
 import { AliveViewer } from "./AliveViewer";
+import type { GlassMaps } from "./GlassViewer";
 import { MarkCanvas, type MarkHandle } from "./MarkCanvas";
 import { Paint3D } from "./Paint3D";
 import { Techniques, type TryIt } from "./Techniques";
 
 const MeshViewer = dynamic(() => import("./MeshViewer").then((m) => m.MeshViewer), { ssr: false });
+const GlassViewer = dynamic(() => import("./GlassViewer").then((m) => m.GlassViewer), { ssr: false });
 
 type Pick = LabModel | "both";
 
@@ -104,6 +106,7 @@ export function Playground() {
   const [layers, setLayers] = useState<{ outs: RunOutput[]; hidden: Set<number> } | null>(null);
   const [alive, setAlive] = useState<{ color: string; depth: string; normal: string } | null>(null);
   const [solid, setSolid] = useState(true);
+  const [glass, setGlass] = useState<GlassMaps | null>(null);
   const [history, setHistory] = useState<Picture[]>([]);
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -192,7 +195,8 @@ export function Playground() {
       setRuns(null);
       setLayers(null);
       setAlive(null);
-      if (!labTool(tool).needsImage) chooseTool("edit");
+      setGlass(null);
+      if (!labTool(tool).needsImage && tool !== "glass") chooseTool("edit");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't open that file.");
     }
@@ -210,7 +214,14 @@ export function Playground() {
 
   const show = useCallback(async (run: Run) => {
     const outs = run.outputs;
-    const depth = outs.find((o) => o.kind === "depth");
+    const g = outs.find((o) => o.kind === "glass");
+    const gn = outs.find((o) => o.kind === "normal");
+    setGlass(
+      g && gn
+        ? { glass: g.url, normal: gn.url, depth: outs.find((o) => o.kind === "depth")?.url, caustic: outs.find((o) => o.kind === "caustic")?.url, backdrop: outs.find((o) => o.kind === "backdrop")?.url }
+        : null,
+    );
+    const depth = g ? undefined : outs.find((o) => o.kind === "depth");
     const normal = outs.find((o) => o.kind === "normal");
     const pictureOut = outs.find((o) => o.kind === "image" || o.kind === "svg" || o.kind === "gif");
     if (depth && normal && pictureOut) {
@@ -223,7 +234,7 @@ export function Playground() {
       setLayers(null);
       setAlive(null);
     }
-    const first = outs.find((o) => o.kind === "image" || o.kind === "gif") ?? outs.find((o) => o.kind === "svg") ?? outs[0];
+    const first = outs.find((o) => o.kind === "image" || o.kind === "gif" || o.kind === "glass") ?? outs.find((o) => o.kind === "svg") ?? outs[0];
     if (first) {
       const s = await sizeOf(first.url);
       const pic: Picture = { url: first.url, ...s, mime: first.mime, kind: first.kind, label: first.label, model: run.model, turn: run.turn };
@@ -250,7 +261,7 @@ export function Playground() {
       tool,
       prompt: words,
       aspect,
-      src: ti.needsImage ? current?.url : undefined,
+      src: ti.needsImage || (tool === "glass" && current && current.kind !== "glass") ? current?.url : undefined,
       mark: markPng,
       refs: refs.length && (tool === "create" || tool === "edit" || tool === "video") ? refs : undefined,
       video: tool === "video" ? video?.video : undefined,
@@ -326,7 +337,9 @@ export function Playground() {
 
       {/* The picture */}
       <main className="relative min-h-0 flex-1 px-3 pb-2">
-        {alive ? (
+        {glass ? (
+          <GlassViewer {...glass} />
+        ) : alive ? (
           <div className="relative h-full w-full">
             {solid ? <MeshViewer color={alive.color} depth={alive.depth} normal={alive.normal} /> : <AliveViewer color={alive.color} depth={alive.depth} normal={alive.normal} />}
             <div className="absolute left-1/2 top-3 flex -translate-x-1/2 gap-1 rounded-full p-1 glass">
@@ -438,6 +451,7 @@ export function Playground() {
                 setRuns(null);
                 setLayers(null);
                 setAlive(null);
+                setGlass(null);
               }}
               className={`h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ${current?.url === p.url ? "ring-2 ring-ink" : "ring-line"}`}
               aria-label="Open this earlier result"
@@ -492,7 +506,7 @@ export function Playground() {
 
         {/* What this tool needs */}
         <div className={`-mx-3 mt-1.5 flex items-center gap-1.5 overflow-x-auto px-3 ${noBar}`}>
-          {(tool === "create" || tool === "vector" || tool === "animate") &&
+          {(tool === "create" || tool === "vector" || tool === "animate" || (tool === "glass" && !current)) &&
             ASPECTS.filter((a) => pick === "nano" || tool !== "animate" || !a.includes("4")).map((a) => (
               <button key={a} type="button" onClick={() => setAspect(a)} className={`h-8 shrink-0 rounded-full px-2.5 font-mono text-[11px] ${aspect === a ? on : off}`}>
                 {a}
@@ -651,6 +665,7 @@ export function Playground() {
               setRuns(null);
               setLayers(null);
               setAlive(null);
+              setGlass(null);
               if (t.tool === "paint3d") return setStudio3d(true);
               setPick(t.model);
               setTool(t.tool);

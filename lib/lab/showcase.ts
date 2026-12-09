@@ -269,6 +269,17 @@ export const SHOWCASE: Showcase[] = [
     added: "2026-12-09T18:00:00Z",
   },
   {
+    id: "tech-glass",
+    page: "feed",
+    title: "See-through glass",
+    line: "Nano Banana 3 makes glass you can actually see through, then reads the same picture for its surfaces, depth and the light it throws. Put it over any backdrop: the backdrop bends and splits into colour behind it, and the caustics move with your finger.",
+    model: "nano",
+    tool: "glass",
+    aspect: "4:3",
+    credit: { name: "Ben Cobley", handle: "@cobley_ben", url: "https://x.com/cobley_ben/status/2130463790177321379" },
+    added: "2026-12-09T18:48:00Z",
+  },
+  {
     id: "tech-mesh",
     page: "feed",
     title: "Turn one photo into a 3D object",

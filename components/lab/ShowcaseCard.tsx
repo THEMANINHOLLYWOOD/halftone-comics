@@ -11,7 +11,8 @@ const checker = "bg-[conic-gradient(#e9e9e5_25%,#fff_0_50%,#e9e9e5_0_75%,#fff_0)
 /** One feature or technique: our own example, one line on why it matters, and a way to try it. */
 export function ShowcaseCard({ s, example, src, loading, onTry, index }: { s: Showcase; example?: Example; src?: string; loading?: boolean; onTry?: () => void; index?: number }) {
   const cover = coverOf(example);
-  const depth = example?.outputs.find((o) => o.kind === "depth");
+  const glassOut = example?.outputs.find((o) => o.kind === "glass");
+  const depth = glassOut ? undefined : example?.outputs.find((o) => o.kind === "depth");
   const layers = example?.outputs.filter((o) => o.kind === "layer") ?? [];
   const href = tryLink(s, src);
   return (
@@ -19,7 +20,12 @@ export function ShowcaseCard({ s, example, src, loading, onTry, index }: { s: Sh
       {(!s.noExample || s.sameExampleAs) && (
         <div className={`relative aspect-[4/3] w-full overflow-hidden ${cover ? checker : "bg-stage"}`}>
           {cover ? (
-            layers.length > 1 ? (
+            glassOut ? (
+              <div className="h-full w-full bg-[repeating-linear-gradient(45deg,#121212_0_14px,#f1eee6_14px_28px)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={glassOut.url} alt="See-through glass over stripes" className="h-full w-full object-contain" loading="lazy" />
+              </div>
+            ) : layers.length > 1 ? (
               <div className="grid h-full grid-cols-3 gap-px bg-line">
                 {layers.slice(0, 3).map((l) => (
                   <div key={l.url} className={`relative ${checker}`}>

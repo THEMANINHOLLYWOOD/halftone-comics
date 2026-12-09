@@ -41,7 +41,7 @@ export function Techniques({ onTry }: { onTry: (t: TryIt) => void }) {
                   example={examples[s.sameExampleAs ?? s.id]}
                   loading={loading}
                   src={src}
-                  onTry={() => onTry({ model: s.model, tool: s.tool, prompt: s.prompt, aspect: s.aspect, scene: s.scene, src, result: s.sameExampleAs ? examples[s.sameExampleAs]?.outputs : undefined })}
+                  onTry={() => onTry({ model: s.model, tool: s.tool, prompt: s.prompt, aspect: s.aspect, scene: s.scene, src, result: s.sameExampleAs || s.tool === "glass" ? examples[s.sameExampleAs ?? s.id]?.outputs : undefined })}
                 />
               );
             })}
