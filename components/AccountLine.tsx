@@ -33,7 +33,7 @@ export function AccountLine() {
   }
   return (
     <form
-      className="mx-auto flex w-full max-w-sm items-center gap-1.5 rounded-full bg-paper p-1.5 ring-1 ring-line"
+      className="mx-auto flex w-full max-w-sm items-center gap-1.5 glass rounded-full p-1.5"
       onSubmit={(event) => {
         event.preventDefault();
         if (!email.includes("@")) return;

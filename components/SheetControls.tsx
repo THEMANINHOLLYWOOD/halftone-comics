@@ -50,7 +50,7 @@ interface Props {
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em]";
 const icon =
-  "grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-ink/5 disabled:pointer-events-none disabled:opacity-25";
+  "grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-ink/10 disabled:pointer-events-none disabled:opacity-25";
 
 export function SheetControls({ ref, ...props }: Props) {
   const { comic, page, reading, notice } = props;
@@ -121,14 +121,14 @@ export function SheetControls({ ref, ...props }: Props) {
         <button
           type="button"
           onClick={props.onRetry}
-          className="pointer-events-auto flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13px] text-paper shadow-[0_8px_20px_-10px_rgb(0_0_0/0.6)] transition-transform hover:scale-[1.03] active:scale-95"
+          className="pointer-events-auto flex h-10 items-center gap-2 glass-cta rounded-full px-4 text-[13px] font-medium transition-transform hover:scale-[1.03] active:scale-95"
         >
           Draw the missing pages
         </button>
       )}
 
       {props.removing ? (
-        <div className="pointer-events-auto flex items-center justify-center gap-2 py-1.5">
+        <div className="glass pointer-events-auto flex items-center justify-center gap-2 rounded-full py-1 pl-3 pr-1">
           <span className={`${quiet} px-2 text-ink`}>Remove this comic?</span>
           <button
             type="button"
@@ -137,12 +137,12 @@ export function SheetControls({ ref, ...props }: Props) {
           >
             Remove
           </button>
-          <button type="button" onClick={props.onCancelRemove} className={`${quiet} h-11 rounded-full px-4 text-mute hover:bg-ink/5`}>
+          <button type="button" onClick={props.onCancelRemove} className={`${quiet} h-11 rounded-full px-4 text-mute hover:bg-ink/10`}>
             Keep
           </button>
         </div>
       ) : (
-        <div className="pointer-events-auto flex items-center justify-center gap-0.5 sm:gap-1">
+        <div className="glass pointer-events-auto flex items-center justify-center gap-0.5 rounded-full p-1 sm:gap-1">
           <button type="button" onClick={props.onPrev} disabled={!props.canPrev} aria-label="Previous" title="Previous" className={icon}>
             <IconPrev />
           </button>
@@ -190,7 +190,7 @@ export function SheetControls({ ref, ...props }: Props) {
               type="button"
               onClick={props.onEdit}
               title="Redraw this page, change its words, add pages"
-              className="mx-1 flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-ink pr-4 pl-3 text-[13px] text-paper shadow-[0_8px_20px_-12px_rgb(0_0_0/0.7)] transition-transform hover:scale-[1.04] active:scale-95"
+              className="mx-1 flex h-10 shrink-0 items-center gap-1.5 glass-cta rounded-full pr-4 pl-3 text-[13px] font-medium transition-transform hover:scale-[1.04] active:scale-95"
             >
               <IconEdit size={17} />
               Edit

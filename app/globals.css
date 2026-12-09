@@ -1,28 +1,176 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* A gallery wall: warm off-white, one ink, one red. The comics bring the colour. */
-  --color-stage: #f4f4f2;
-  --color-paper: #fbfbf9;
-  --color-ink: #141414;
-  --color-mute: #6a6a65;
-  --color-line: #dcdcd7;
-  --color-accent: #d6321a;
+  /* Obsidian and liquid glass: a near-black room, glass panes floating over it,
+     one light ink, one warm red. The comics bring the colour. */
+  --color-stage: #0a0a0b;
+  --color-paper: #18181b;
+  --color-ink: #f3f3f1;
+  --color-mute: #a3a39e;
+  --color-line: #313136;
+  --color-accent: #ff6a4d;
+  /* The comic itself stays printed: black ink on white paper, whatever the room around it. */
+  --color-print: #141414;
+  --color-sheet: #ffffff;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-anton);
+  /* Dot-matrix numerals, like a departures board: issue numbers, costs, page counts. */
+  --font-dot: var(--font-doto);
 }
 
 html {
   background: var(--color-stage);
   color: var(--color-ink);
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 body {
   font-family: var(--font-sans), system-ui, sans-serif;
   overflow: hidden;
   overscroll-behavior: none;
+  /* A faint light falling from above, so the glass has something to bend. */
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgb(255 255 255 / 0.07), transparent 60%),
+    radial-gradient(80% 50% at 100% 110%, rgb(255 106 77 / 0.06), transparent 60%),
+    var(--color-stage);
+}
+
+/* ---------- Liquid glass ----------
+   A pane: a whisper of white over whatever is behind it, blurred and a little
+   more saturated, with a bright top edge where the light catches it and a hairline
+   all round. Panels use the denser pane so text on them always reads; pills and
+   buttons the lighter one. Where the reader asks for less transparency, or the
+   browser cannot blur, the panes turn solid and nothing else changes. */
+@utility glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.04) 55%, rgb(255 255 255 / 0.02)),
+    rgb(24 24 27 / 0.52);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -1px 0 rgb(255 255 255 / 0.04),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 12px 32px -14px rgb(0 0 0 / 0.8);
+}
+@utility glass-panel {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.025) 40%, rgb(255 255 255 / 0.01)),
+    rgb(20 20 23 / 0.74);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 24px 60px -24px rgb(0 0 0 / 0.9);
+}
+/* A row set into a pane: the nested cards of the reference. */
+@utility glass-well {
+  background: rgb(255 255 255 / 0.045);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+/* The one bright thing on a screen: a white pill with dark type. */
+@utility glass-cta {
+  background: linear-gradient(180deg, #ffffff, #e9e9e6);
+  color: #0a0a0b;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12),
+    0 10px 28px -12px rgb(255 255 255 / 0.28),
+    0 8px 20px -12px rgb(0 0 0 / 0.9);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-panel {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #1d1d21;
+  }
+  body { background: var(--color-stage); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-panel {
+    background: #1d1d21;
+  }
+}
+@media (prefers-contrast: more) {
+  .glass,
+  .glass-panel {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #111113;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
+  }
+}
+
+/* Dot-matrix figures. */
+.dot-num {
+  font-family: var(--font-dot), var(--font-mono), monospace;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* Dither waves: a field of dots that ripples across a button while a comic is being
+   made, the way the reference's boarding pass shimmers. A still dot field where the
+   reader prefers less motion. */
+.dither-wave {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.dither-wave::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(circle at center, currentColor 0.9px, transparent 1.2px);
+  background-size: 4px 4px;
+  opacity: 0.35;
+  -webkit-mask-image: linear-gradient(100deg, transparent 0%, #000 25%, transparent 45%, #000 65%, transparent 85%);
+  mask-image: linear-gradient(100deg, transparent 0%, #000 25%, transparent 45%, #000 65%, transparent 85%);
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  animation: dither-wave 2.4s linear infinite;
+}
+@keyframes dither-wave {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  to { -webkit-mask-position: -150% 0; mask-position: -150% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dither-wave::after { animation: none; -webkit-mask-image: none; mask-image: none; opacity: 0.18; }
+}
+
+/* Portals: in the feed a comic swings in from a tilt as it arrives and flattens when it
+   fills the screen, up and down between comics and left and right between pages, like
+   stepping through a card into its world. Only where the browser can drive it from the
+   scroll itself, and never for a reader who prefers less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .portal-row {
+      perspective: 1200px;
+    }
+    .portal-y {
+      animation: portal-y linear both;
+      animation-timeline: view(block);
+      transform-origin: 50% 50%;
+    }
+    .portal-x {
+      animation: portal-x linear both;
+      animation-timeline: view(inline);
+    }
+    @keyframes portal-y {
+      0% { transform: rotateX(16deg) scale(0.86); opacity: 0.35; }
+      40%, 60% { transform: none; opacity: 1; }
+      100% { transform: rotateX(-16deg) scale(0.86); opacity: 0.35; }
+    }
+    @keyframes portal-x {
+      0% { transform: rotateY(-28deg) translateX(-6%) scale(0.88); }
+      42%, 58% { transform: none; }
+      100% { transform: rotateY(28deg) translateX(6%) scale(0.88); }
+    }
+  }
 }
 
 button,
@@ -162,7 +310,7 @@ button:disabled {
 .hero-sfx {
   font-family: var(--font-anton), Impact, sans-serif;
   letter-spacing: 0.02em;
-  -webkit-text-stroke: 1.2px var(--color-ink);
+  -webkit-text-stroke: 1.2px var(--color-print);
   paint-order: stroke fill;
   animation: hero-sfx 700ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
@@ -275,7 +423,7 @@ button:disabled {
 }
 .super-outline {
   fill: none;
-  stroke: var(--color-ink);
+  stroke: var(--color-print);
   stroke-width: 1.4;
   stroke-linejoin: round;
 }
@@ -712,7 +860,7 @@ button:disabled {
 
 /* Gale's wings: folded away at rest, swept open with speed, flared over a target. */
 .super-wing {
-  stroke: var(--color-ink);
+  stroke: var(--color-print);
   stroke-width: 0.7;
   stroke-linejoin: round;
   opacity: clamp(0, calc(var(--boost, 0) * 2.2 - 0.25), 1);
@@ -801,7 +949,7 @@ button:disabled {
 /* Shade in disguise: an ordinary hand, or another hero, with a tell of magenta. */
 .super-hand {
   fill: #fff;
-  stroke: var(--color-ink);
+  stroke: var(--color-print);
   stroke-width: 1.4;
   stroke-linejoin: round;
 }
@@ -919,9 +1067,9 @@ button:disabled {
   line-height: 0.9;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  -webkit-text-stroke: 1.6px var(--color-ink);
+  -webkit-text-stroke: 1.6px var(--color-print);
   paint-order: stroke fill;
-  text-shadow: 3px 3px 0 var(--color-ink);
+  text-shadow: 3px 3px 0 var(--color-print);
 }
 .hero-title-move {
   margin-top: 6px;
@@ -1042,9 +1190,9 @@ button:disabled {
   font-size: 20px;
   line-height: 1;
   color: #ffd400;
-  -webkit-text-stroke: 1.3px var(--color-ink);
+  -webkit-text-stroke: 1.3px var(--color-print);
   paint-order: stroke fill;
-  text-shadow: 2px 2px 0 var(--color-ink);
+  text-shadow: 2px 2px 0 var(--color-print);
 }
 
 /* ---- Powers landing ---------------------------------------------------- */
@@ -1132,16 +1280,18 @@ button:disabled {
 
 /* The book filling in while it is drawn (components/live/BuildLine.tsx). */
 .build-shimmer {
-  background: linear-gradient(100deg, rgb(0 0 0 / 0.05) 30%, rgb(0 0 0 / 0.16) 50%, rgb(0 0 0 / 0.05) 70%);
-  background-size: 300% 100%;
+  /* A page still being drawn: a dot field with a dither wave passing over it. */
+  background:
+    radial-gradient(circle at center, rgb(255 255 255 / 0.16) 0.9px, transparent 1.3px) 0 0 / 5px 5px,
+    linear-gradient(100deg, rgb(255 255 255 / 0.03) 30%, rgb(255 255 255 / 0.13) 50%, rgb(255 255 255 / 0.03) 70%) 0 0 / 300% 100%;
   animation: build-shimmer 1.3s linear infinite;
 }
 @keyframes build-shimmer {
   from {
-    background-position: 100% 0;
+    background-position: 0 0, 100% 0;
   }
   to {
-    background-position: -50% 0;
+    background-position: 0 0, -50% 0;
   }
 }
 .build-in {

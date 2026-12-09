@@ -45,10 +45,10 @@ interface Props {
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-mute";
 const boxBase =
-  "rounded-lg border border-line bg-white/70 px-2.5 py-1.5 text-base leading-snug outline-none placeholder:text-mute focus:border-ink sm:text-[13.5px]";
+  "rounded-lg border border-line bg-ink/5 px-2.5 py-1.5 text-base leading-snug outline-none placeholder:text-mute focus:border-ink sm:text-[13.5px]";
 /** A box as wide as its row; in a row of several, each says its own width. */
 const box = `${boxBase} w-full`;
-const round = "grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink hover:bg-ink/5 disabled:pointer-events-none disabled:opacity-25";
+const round = "grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink hover:bg-ink/10 disabled:pointer-events-none disabled:opacity-25";
 const soft = "h-9 rounded-full px-3 text-[12.5px] text-mute hover:bg-ink/5 hover:text-ink disabled:pointer-events-none disabled:opacity-40";
 
 /**
@@ -274,7 +274,7 @@ export function EditPanel({
         // Typing here should never turn pages on the stage behind.
         event.stopPropagation();
       }}
-      className={`edit-panel fixed z-30 flex flex-col bg-paper ring-1 ring-line ${
+      className={`edit-panel glass-panel fixed z-30 flex flex-col ${
         docked
           ? "top-0 right-0 bottom-0 w-[400px] shadow-[-24px_0_60px_-40px_rgb(0_0_0/0.45)]"
           : "inset-x-0 bottom-0 max-h-[56dvh] rounded-t-2xl shadow-[0_-18px_50px_-24px_rgb(0_0_0/0.45)]"
@@ -384,7 +384,7 @@ export function EditPanel({
                         aria-pressed={chosen === h.key}
                         onClick={() => setHouse(h.key)}
                         title={h.key === own ? `${h.name} drew this page` : `Redraw with ${h.name} instead`}
-                        className={`h-8 flex-1 rounded-full px-2 text-[12.5px] transition-colors ${chosen === h.key ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-mute hover:text-ink"}`}
+                        className={`h-8 flex-1 rounded-full px-2 text-[12.5px] transition-colors ${chosen === h.key ? "bg-ink/15 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]" : "text-mute hover:text-ink"}`}
                       >
                         {h.name}
                         {h.key === own ? " · its own" : ""}
@@ -425,7 +425,7 @@ export function EditPanel({
             </datalist>
             <ol className="mt-2 space-y-3">
               {panels.map((panel, index) => (
-                <li key={index} className="rounded-xl bg-white/60 p-2.5 ring-1 ring-line">
+                <li key={index} className="glass-well rounded-xl p-2.5">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink">Panel {index + 1}</span>
                     {panels.length > 1 && (

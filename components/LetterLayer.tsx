@@ -25,10 +25,10 @@ const PAGE: Box = { x: 0, y: 0, w: 1, h: 1 };
 const CHIP = 28;
 const quiet = "font-mono text-[10px] uppercase tracking-[0.14em]";
 /** Lettering as a comic has it, so a reworded balloon reads like the page around it. */
-const lettering = "font-sans font-bold italic uppercase leading-[1.12] text-center text-ink";
+const lettering = "font-sans font-bold italic uppercase leading-[1.12] text-center text-print";
 const SKIN = {
-  balloon: "rounded-[46%] border-2 border-ink bg-white",
-  caption: "rounded-[3px] border-2 border-ink bg-[#ffe45c]",
+  balloon: "rounded-[46%] border-2 border-print bg-white",
+  caption: "rounded-[3px] border-2 border-print bg-[#ffe45c]",
   sfx: "rounded-md border-2 border-dashed border-accent bg-white/90",
 } as const;
 
@@ -189,7 +189,7 @@ export function LetterLayer({ getRect, comic, page }: Props) {
               <div
                 role="dialog"
                 aria-label={`Panel ${at + 1}`}
-                className="pointer-events-auto absolute z-10 w-[min(18rem,calc(100%-1rem))] rounded-xl bg-paper p-2.5 text-ink shadow-xl ring-1 ring-line"
+                className="pointer-events-auto absolute z-10 w-[min(18rem,calc(100%-1rem))] glass-panel rounded-2xl p-2.5 text-ink"
                 style={{ left: Math.min(Math.max(chip.left + CHIP - 288, 8), Math.max(rect.width - 296, 8)), top: Math.min(chip.top + CHIP + 6, Math.max(rect.height - 190, 0)) }}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") setPanelOpen(null);
@@ -213,7 +213,7 @@ export function LetterLayer({ getRect, comic, page }: Props) {
                   maxLength={400}
                   aria-label={`Panel ${at + 1}: what is drawn`}
                   placeholder="What is drawn in this panel?"
-                  className="mt-1 w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-base leading-snug outline-none focus:border-ink sm:text-[13.5px]"
+                  className="mt-1 w-full rounded-lg border border-line bg-ink/5 px-2.5 py-1.5 text-base leading-snug outline-none focus:border-ink sm:text-[13.5px]"
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {(panels[at].dialogue ?? []).length < MAX_BALLOONS && (
@@ -285,7 +285,7 @@ export function LetterLayer({ getRect, comic, page }: Props) {
                 ? `${SKIN[letter.kind]} shadow-[0_0_0_2px_var(--color-accent)]`
                 : letter.seen
                   ? "rounded-[40%]"
-                  : "rounded-[40%] border-2 border-dashed border-ink/50 bg-white/40"
+                  : "rounded-[40%] border-2 border-dashed border-print/50 bg-white/40"
             }`}
             // (Padding from the box itself: a percentage would be taken of the whole page.)
             style={{ ...at, padding: `${at.height * 0.07}px ${at.width * 0.07}px` }}
@@ -369,7 +369,7 @@ function LetterEditor({ at, skin, size, label, value, limit, speaker, cast, onSp
           value={speaker}
           onChange={(event) => onSpeaker(event.target.value)}
           aria-label={`${label}: who says it`}
-          className="absolute -top-8 left-1/2 h-7 max-w-[11rem] -translate-x-1/2 rounded-full border border-line bg-paper px-2 font-mono text-[10px] uppercase tracking-[0.1em] text-ink shadow"
+          className="absolute -top-8 left-1/2 h-7 max-w-[11rem] -translate-x-1/2 glass rounded-full px-2 font-mono text-[10px] uppercase tracking-[0.1em] text-ink shadow"
         >
           {names.map((name) => (
             <option key={name} value={name}>
@@ -394,7 +394,7 @@ function LetterEditor({ at, skin, size, label, value, limit, speaker, cast, onSp
             onDone();
           }
         }}
-        className={`h-full w-full resize-none overflow-y-auto px-[7%] py-[5%] [scrollbar-width:none] font-sans font-bold uppercase italic leading-[1.12] text-ink shadow-[0_0_0_3px_var(--color-accent),0_10px_30px_-10px_rgb(0_0_0/0.6)] outline-none placeholder:font-normal placeholder:text-mute placeholder:normal-case placeholder:not-italic ${skin} text-center`}
+        className={`h-full w-full resize-none overflow-y-auto px-[7%] py-[5%] [scrollbar-width:none] font-sans font-bold uppercase italic leading-[1.12] text-print shadow-[0_0_0_3px_var(--color-accent),0_10px_30px_-10px_rgb(0_0_0/0.6)] outline-none placeholder:font-normal placeholder:text-mute placeholder:normal-case placeholder:not-italic ${skin} text-center`}
         style={{ fontSize: Math.max(size, 12) }}
       />
     </div>

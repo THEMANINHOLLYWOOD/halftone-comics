@@ -30,7 +30,7 @@ interface Props {
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em]";
 const pill =
-  "pointer-events-auto grid h-11 w-11 place-items-center rounded-full bg-paper/90 text-ink shadow-[0_6px_18px_-10px_rgb(0_0_0/0.6)] ring-1 ring-line backdrop-blur transition-transform active:scale-90";
+  "pointer-events-auto grid h-11 w-11 place-items-center glass rounded-full text-ink transition-transform active:scale-90";
 
 /**
  * Every comic on one page, for phones: swipe up and down from comic to comic,
@@ -143,15 +143,15 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
   };
 
   return (
-    <section data-index={index} className="relative h-dvh w-full snap-start snap-always" aria-label={comic.title}>
+    <section data-index={index} className="portal-row relative h-dvh w-full snap-start snap-always" aria-label={comic.title}>
       <div
         ref={strip}
         onScroll={onScroll}
         onClick={onTap}
-        className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
+        className="portal-y flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
       >
         {pages.map((p, i) => (
-          <div key={p.id} className="relative grid h-full w-full shrink-0 snap-center place-items-center px-3 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[calc(env(safe-area-inset-bottom)+10rem)]">
+          <div key={p.id} className="relative grid h-full w-full shrink-0 snap-center place-items-center [perspective:1100px] px-3 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[calc(env(safe-area-inset-bottom)+10rem)]">
             <Sheet page={p} load={near && Math.abs(i - page) <= 1} label={`${comic.title}, ${pageLabel(comic, p).toLowerCase()}`} />
           </div>
         ))}
@@ -162,7 +162,11 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
         {busy && <BuildLine comic={comic} />}
         <div className={`flex w-full flex-col gap-1.5 transition-opacity duration-200 ${chrome ? "opacity-100" : "opacity-0"}`}>
           {/* The title gets the whole width, so a long one still reads. */}
-          <h2 className="line-clamp-2 text-left font-display text-[21px] leading-tight uppercase tracking-wide">{comic.title}</h2>
+          <div className="flex items-end justify-between gap-3">
+            <h2 className="line-clamp-2 min-w-0 text-left font-display text-[21px] leading-tight uppercase tracking-wide">{comic.title}</h2>
+            {/* The issue number, on a dot-matrix board. */}
+            <span aria-hidden className="dot-num shrink-0 text-[26px] leading-[0.9] text-ink/90">{String(comic.issue ?? 1).padStart(2, "0")}</span>
+          </div>
           <p className={`${quiet} w-full truncate text-left text-mute`}>
             {getEra(comic.era).name} · No. {comic.issue ?? 1}
             {by && <ModelTag label={by.label} />}
@@ -191,7 +195,7 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
                   type="button"
                   onClick={onCompare}
                   title="Lay the two versions over each other, page by page"
-                  className="pointer-events-auto flex h-11 items-center gap-1.5 rounded-full bg-paper/90 pr-3.5 pl-3 text-[13px] text-ink shadow-[0_6px_18px_-10px_rgb(0_0_0/0.6)] ring-1 ring-line backdrop-blur active:scale-95"
+                  className="pointer-events-auto flex h-11 items-center gap-1.5 glass rounded-full pr-3.5 pl-3 text-[13px] text-ink transition-transform active:scale-95"
                 >
                   <IconCompare size={17} />
                   Compare
@@ -201,7 +205,7 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
                 <button
                   type="button"
                   onClick={onEdit}
-                  className="pointer-events-auto flex h-11 items-center gap-1.5 rounded-full bg-ink pr-4 pl-3 text-[13px] text-paper shadow-[0_8px_20px_-12px_rgb(0_0_0/0.7)] active:scale-95"
+                  className="pointer-events-auto flex h-11 items-center gap-1.5 glass-cta rounded-full pr-4 pl-3 text-[13px] font-medium transition-transform active:scale-95"
                 >
                   <IconEdit size={17} />
                   Edit
@@ -229,7 +233,7 @@ function Sheet({ page, load, label }: { page: ComicPage; load: boolean; label: s
   const [loaded, setLoaded] = useState(false);
   const ready = page.status === "ready" && page.urls;
   return (
-    <div className="relative flex h-full w-full items-center justify-center">
+    <div className="portal-x relative flex h-full w-full items-center justify-center">
       {ready && load ? (
         // eslint-disable-next-line @next/next/no-img-element -- stored at fixed widths already; srcset picks one
         <img
@@ -240,7 +244,7 @@ function Sheet({ page, load, label }: { page: ComicPage; load: boolean; label: s
           decoding="async"
           draggable={false}
           onLoad={() => setLoaded(true)}
-          className={`max-h-full max-w-full rounded-[3px] object-contain shadow-[0_2px_4px_rgb(0_0_0/0.12),0_18px_40px_-20px_rgb(0_0_0/0.55)] transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
+          className={`max-h-full max-w-full rounded-[3px] object-contain shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_2px_4px_rgb(0_0_0/0.5),0_30px_60px_-24px_rgb(0_0_0/0.95)] transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
         />
       ) : (
         <div className={`aspect-[2/3] max-h-full w-full max-w-[min(100%,calc((100dvh-11rem)*2/3))] rounded-[3px] ${page.status === "pending" ? "build-shimmer" : page.status === "failed" ? "bg-accent/10" : "bg-ink/5"}`}>

@@ -73,13 +73,15 @@ export function BuildLine({ comic }: { comic: Comic }) {
           ))}
         </ol>
       </div>
-      <p className="text-[12.5px]">
-        <span className="font-mono text-[10.5px] text-mute">
+      <p className="glass dither-wave flex items-center gap-2 rounded-full py-1 pr-3.5 pl-2 text-[12.5px]">
+        <span className="dot-num rounded-full bg-ink/10 px-2 py-0.5 text-[14px] leading-none text-ink">
           {done}/{total}
-          {spent > 0 && ` · ${formatUsd(spent)}`} ·{" "}
+          {spent > 0 && ` ${formatUsd(spent)}`}
         </span>
+        <span>
         {stage.line}
         <span className="build-dots" aria-hidden />
+        </span>
       </p>
     </div>
   );

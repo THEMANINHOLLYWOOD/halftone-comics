@@ -164,7 +164,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
     <div className="fixed inset-0 z-40 flex flex-col bg-stage" role="dialog" aria-modal aria-label={`Compare two versions of ${a.title}`}>
       {/* Top: what this is, and the way out. */}
       <header className="flex items-center gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-ink/5">
+        <button type="button" onClick={onClose} aria-label="Close" className="glass grid h-11 w-11 shrink-0 place-items-center rounded-full transition-transform active:scale-95">
           <IconClose />
         </button>
         <div className="min-w-0 flex-1 text-center">
@@ -177,7 +177,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
       </header>
 
       {/* How to lay them together. */}
-      <div className="mx-auto mt-1 flex rounded-full bg-ink/5 p-0.5" role="radiogroup" aria-label="How to compare">
+      <div className="glass mx-auto mt-1 flex rounded-full p-1" role="radiogroup" aria-label="How to compare">
         {MODES.map((m) => (
           <button
             key={m.key}
@@ -189,7 +189,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
               setMode(m.key);
               setZoom(null);
             }}
-            className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${mode === m.key ? "bg-ink text-paper" : "text-mute"}`}
+            className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${mode === m.key ? "glass-cta" : "text-mute hover:text-ink"}`}
           >
             {m.label}
           </button>
@@ -236,7 +236,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                 drag.current = null;
                 setDragging(false);
               }}
-              className="relative cursor-ew-resize touch-none overflow-hidden rounded-[3px] bg-white shadow-[0_2px_4px_rgb(0_0_0/0.12),0_18px_40px_-20px_rgb(0_0_0/0.55)] select-none"
+              className="relative cursor-ew-resize touch-none overflow-hidden rounded-[3px] bg-white shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_2px_4px_rgb(0_0_0/0.5),0_30px_60px_-24px_rgb(0_0_0/0.95)] select-none"
               style={{ width: "min(100cqw, calc(100cqh * 2 / 3))", aspectRatio: "2 / 3" }}
               aria-label={MODES.find((m) => m.key === mode)?.hint}
             >
@@ -258,8 +258,8 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                   style={{ left: `${split * 100}%` }}
                   aria-hidden
                 >
-                  <span className="absolute inset-y-0 -left-px w-0.5 bg-paper shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" />
-                  <span className="absolute top-1/2 -left-4 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-paper text-ink shadow-md ring-1 ring-line">
+                  <span className="absolute inset-y-0 -left-px w-0.5 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.35),0_0_12px_rgb(255_255_255/0.5)]" />
+                  <span className="absolute top-1/2 -left-4 grid h-8 w-8 -translate-y-1/2 place-items-center glass rounded-full text-ink">
                     <span className="text-[11px] leading-none">◀▶</span>
                   </span>
                 </div>
@@ -273,7 +273,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
           <button
             type="button"
             onClick={() => setZoom(null)}
-            className={`${quiet} absolute top-3 left-1/2 h-8 -translate-x-1/2 rounded-full bg-paper/90 px-3 text-[10px] text-ink shadow ring-1 ring-line`}
+            className={`${quiet} absolute top-3 left-1/2 h-8 -translate-x-1/2 glass rounded-full px-3 text-[10px] text-ink`}
           >
             Zoom out
           </button>
@@ -296,12 +296,12 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
               disabled={page?.status !== "ready"}
               aria-pressed={pick === side}
               className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] transition-colors disabled:opacity-40 ${
-                pick === side ? "bg-ink text-paper" : "text-ink ring-1 ring-line"
+                pick === side ? "glass-cta font-medium" : "glass text-ink"
               }`}
             >
               {pick === side && <span aria-hidden>✓</span>}
               <span className="truncate">{side === "a" ? byA : byB}</span>
-              {cost && <span className={`font-mono text-[10px] tabular-nums ${pick === side ? "text-paper/70" : "text-mute"}`}>{formatUsd(cost.usd)}</span>}
+              {cost && <span className={`font-mono text-[10px] tabular-nums ${pick === side ? "text-black/55" : "text-mute"}`}>{formatUsd(cost.usd)}</span>}
             </button>
           );
         })}
@@ -355,7 +355,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
           type="button"
           onClick={() => void mix()}
           disabled={!ready || fromB === 0 || fromA === 0 || mixing}
-          className="h-11 w-full max-w-sm rounded-full bg-ink px-4 text-[14px] text-paper shadow-[0_8px_20px_-12px_rgb(0_0_0/0.7)] transition-transform active:scale-95 disabled:bg-ink/15 disabled:text-mute disabled:shadow-none"
+          className="glass-cta h-11 w-full max-w-sm rounded-full px-4 text-[14px] font-medium transition-transform active:scale-95 disabled:bg-none disabled:bg-ink/10 disabled:text-mute disabled:shadow-none"
         >
           {mixing ? "Making your mix…" : `Make my mix · ${fromA} ${houseA} + ${fromB} ${houseB}`}
         </button>
@@ -397,7 +397,7 @@ function Layer({ page, style }: { page: ComicPage | undefined; style?: React.CSS
 function Label({ text, className, style }: { text: string; className: string; style?: React.CSSProperties }) {
   return (
     <span
-      className={`pointer-events-none absolute top-1.5 rounded-full bg-paper/90 px-2 py-0.5 font-mono text-[9.5px] tracking-[0.12em] text-ink uppercase shadow-sm transition-opacity ${className}`}
+      className={`pointer-events-none absolute top-1.5 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[9.5px] tracking-[0.12em] text-white uppercase backdrop-blur-sm transition-opacity ${className}`}
       style={style}
     >
       {text}

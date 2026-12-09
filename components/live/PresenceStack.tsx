@@ -9,7 +9,7 @@ import { SuperCursor } from "./SuperCursor";
 
 const quiet = "font-mono text-[10px] uppercase tracking-[0.14em]";
 const panel =
-  "fixed top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] right-3 z-40 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-paper p-3 text-ink shadow-xl ring-1 ring-line sm:absolute sm:top-full sm:right-0 sm:mt-2";
+  "fixed top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] right-3 z-40 w-72 max-w-[calc(100vw-1.5rem)] glass-panel rounded-3xl p-3 text-ink sm:absolute sm:top-full sm:right-0 sm:mt-2";
 const small = "h-9 rounded-full px-3 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors";
 
 interface Props {
@@ -199,7 +199,7 @@ export function PresenceStack({ hero, name, earned, party, asked, invite, descri
             onKeyDown={(event) => {
               if (event.key === "Enter") (event.target as HTMLInputElement).blur();
             }}
-            className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-base outline-none focus:border-ink sm:text-[14px]"
+            className="mt-1 w-full rounded-lg border border-line bg-ink/5 px-3 py-2 text-base outline-none focus:border-ink sm:text-[14px]"
           />
           <p className={`${quiet} mt-3 text-mute`}>Your cursor</p>
           <div className="mt-1 grid max-h-[40dvh] grid-cols-5 gap-1 overflow-y-auto">

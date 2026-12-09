@@ -43,7 +43,7 @@ export function ArtistPicker({ value, onChange, keys }: Props) {
                 type="button"
                 aria-pressed={on}
                 onClick={() => onChange(artist.id)}
-                className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${on ? "border-ink bg-white" : "border-line hover:border-mute"}`}
+                className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${on ? "border-ink bg-ink/10" : "border-line hover:border-mute"}`}
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate text-[13px] font-medium">
@@ -90,7 +90,7 @@ export function ArtistPicker({ value, onChange, keys }: Props) {
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              className="min-w-0 flex-1 rounded-md border border-line bg-white/60 px-3 py-2 font-mono text-base outline-none placeholder:text-mute focus:border-ink sm:text-[12px]"
+              className="min-w-0 flex-1 rounded-md border border-line bg-ink/5 px-3 py-2 font-mono text-base outline-none placeholder:text-mute focus:border-ink sm:text-[12px]"
             />
             <button
               type="submit"

@@ -53,7 +53,7 @@ import { StageCanvas } from "./StageCanvas";
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em]";
 const round =
-  "grid h-11 w-11 place-items-center rounded-full text-ink transition-colors hover:bg-ink/5";
+  "glass grid h-11 w-11 place-items-center rounded-full text-ink transition-[transform,background-color] hover:bg-ink/10 active:scale-95";
 
 const noSubscribe = () => () => {};
 
@@ -949,7 +949,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
               aria-label={indexOpen ? "Close the index" : "All comics"}
               title={indexOpen ? "Close the index" : "All comics"}
               onClick={() => setIndexOpen((value) => !value)}
-              className={`${round} ${indexOpen ? "bg-ink/5" : ""}`}
+              className={`${round} ${indexOpen ? "bg-ink/15" : ""}`}
             >
               {indexOpen ? <IconClose /> : <IconGrid />}
             </button>
@@ -964,7 +964,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
             onClick={() => composer.current?.open()}
             aria-label="Make a comic"
             title="Make a comic"
-            className="grid h-11 w-11 place-items-center rounded-full bg-ink text-paper shadow-[0_6px_18px_-8px_rgb(0_0_0/0.6)] transition-transform hover:scale-105 active:scale-95"
+            className="glass-cta grid h-11 w-11 place-items-center rounded-full transition-transform hover:scale-105 active:scale-95"
           >
             <IconPlus />
           </button>
@@ -1126,7 +1126,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         />
       )}
       {sheetUp && notice && (
-        <p className="pointer-events-none fixed inset-x-0 top-[max(4.5rem,env(safe-area-inset-top))] z-30 mx-auto w-max max-w-[90vw] rounded-full bg-paper px-3 py-1.5 text-[12.5px] text-accent shadow ring-1 ring-line" role="status">
+        <p className="pointer-events-none fixed inset-x-0 top-[max(4.5rem,env(safe-area-inset-top))] z-30 mx-auto w-max max-w-[90vw] glass rounded-full px-3 py-1.5 text-[12.5px] text-accent" role="status">
           {notice}
         </p>
       )}
@@ -1153,7 +1153,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
                     }}
                     className="group block w-full text-left"
                   >
-                    <span className="block aspect-[2/3] overflow-hidden rounded-[3px] bg-paper shadow-[0_1px_2px_rgb(0_0_0/0.12),0_8px_20px_-12px_rgb(0_0_0/0.35)] ring-1 ring-line transition-transform duration-200 group-hover:-translate-y-1 group-hover:-rotate-1">
+                    <span className="block aspect-[2/3] overflow-hidden rounded-[3px] bg-paper shadow-[0_1px_2px_rgb(0_0_0/0.4),0_12px_28px_-12px_rgb(0_0_0/0.9)] ring-1 ring-white/10 transition-transform duration-200 group-hover:-translate-y-1 group-hover:-rotate-1">
                       {thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element -- stored at thumbnail size already
                         <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -1224,7 +1224,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 function PasscodePrompt({ error, onCancel, onUnlock }: { error?: string; onCancel(): void; onUnlock(value: string): void }) {
   const [value, setValue] = useState("");
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/20 px-5" onClick={onCancel}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 px-5 backdrop-blur-sm" onClick={onCancel}>
       <form
         role="dialog"
         aria-label="Studio passcode"
@@ -1236,7 +1236,7 @@ function PasscodePrompt({ error, onCancel, onUnlock }: { error?: string; onCance
         onKeyDown={(event) => {
           if (event.key === "Escape") onCancel();
         }}
-        className="w-full max-w-sm rounded-2xl bg-paper p-5 shadow-xl ring-1 ring-line"
+        className="glass-panel w-full max-w-sm rounded-3xl p-5"
       >
         <p className="font-display text-2xl uppercase tracking-wide">Passcode</p>
         <p className="mt-1 text-[13px] leading-relaxed text-mute">Removing a comic needs the passcode.</p>
@@ -1248,7 +1248,7 @@ function PasscodePrompt({ error, onCancel, onUnlock }: { error?: string; onCance
           value={value}
           onChange={(event) => setValue(event.target.value)}
           data-keep-paste
-          className="mt-3 w-full rounded-lg border border-line bg-white px-3 py-2.5 text-base outline-none focus:border-ink sm:text-[14px]"
+          className="mt-3 w-full rounded-lg border border-line bg-ink/5 px-3 py-2.5 text-base outline-none focus:border-ink sm:text-[14px]"
         />
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onCancel} className={`${quiet} h-11 px-3 text-mute hover:text-ink`}>
@@ -1257,7 +1257,7 @@ function PasscodePrompt({ error, onCancel, onUnlock }: { error?: string; onCance
           <button
             type="submit"
             disabled={!value.trim()}
-            className="h-11 rounded-full bg-ink px-5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper disabled:opacity-40"
+            className="glass-cta h-11 rounded-full px-5 font-mono text-[11px] uppercase tracking-[0.14em] disabled:opacity-40"
           >
             Unlock
           </button>

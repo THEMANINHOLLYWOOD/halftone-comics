@@ -63,7 +63,7 @@ export function PageViewer({ src, alt, label, detail, onClose, onPrev, onNext }:
   };
 
   const control =
-    "grid h-11 w-11 place-items-center rounded-full bg-paper/90 text-ink shadow-sm ring-1 ring-line backdrop-blur disabled:opacity-30";
+    "grid h-11 w-11 place-items-center glass rounded-full text-ink disabled:opacity-30";
 
   return (
     <div role="dialog" aria-label={`${label}, full size`} className="fixed inset-0 z-50 bg-stage">
@@ -94,7 +94,7 @@ export function PageViewer({ src, alt, label, detail, onClose, onPrev, onNext }:
       )}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <div className="pointer-events-auto min-w-0 rounded-2xl bg-paper/90 px-3 py-1.5 ring-1 ring-line backdrop-blur">
+        <div className="pointer-events-auto min-w-0 glass rounded-2xl px-3 py-1.5">
           <p className="font-mono text-[10.5px] uppercase tracking-[0.16em]">{label}</p>
           {detail && <p className="max-w-[70vw] truncate text-[11.5px] text-mute sm:max-w-md">{detail}</p>}
         </div>

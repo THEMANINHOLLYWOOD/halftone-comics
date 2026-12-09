@@ -41,10 +41,10 @@ export function NewsSlip({ keys, onTry }: Props) {
       onAnimationEnd={(event) => {
         if (leaving && event.target === event.currentTarget) setLeaving(null);
       }}
-      className="news-slip absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] right-3 z-24 w-68 rounded-2xl bg-paper px-4 pt-3 pb-4 shadow-[0_22px_44px_-22px_rgb(0_0_0/0.45)] ring-1 ring-line sm:top-[4.75rem] sm:right-6"
+      className="news-slip absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] right-3 z-24 w-68 rounded-3xl glass-panel px-4 pt-3 pb-4 sm:top-[4.75rem] sm:right-6"
     >
       {/* It points at the Make button: that is where its offer leads. */}
-      <i aria-hidden className="absolute -top-[5px] right-4 h-3 w-3 rotate-45 rounded-tl-[3px] border-t border-l border-line bg-paper" />
+      
 
       <div className="news-line flex items-center justify-between" style={line(0)}>
         <span className="flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.16em] text-accent uppercase">

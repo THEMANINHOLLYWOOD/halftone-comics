@@ -43,7 +43,7 @@ export function CostsPanel({ onClose, onOpen }: { onClose(): void; onOpen(id: st
         if (event.key === "Escape") onClose();
         event.stopPropagation();
       }}
-      className="fixed inset-0 z-40 flex flex-col bg-paper"
+      className="glass-panel fixed inset-0 z-40 flex flex-col"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-8 sm:pt-5">
         <div>
@@ -88,7 +88,7 @@ export function CostsPanel({ onClose, onOpen }: { onClose(): void; onOpen(id: st
                     type="button"
                     aria-pressed={sort === key}
                     onClick={() => setSort(key)}
-                    className={`h-8 rounded-full px-3 ${sort === key ? "bg-white shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-mute"}`}
+                    className={`h-8 rounded-full px-3 ${sort === key ? "bg-ink/15 shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]" : "text-mute"}`}
                   >
                     {key === "usd" ? "Dearest" : "Newest"}
                   </button>
