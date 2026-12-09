@@ -219,7 +219,9 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                 >
                   <Layer page={page} style={zoomStyle} />
                   <Label text={side === "a" ? byA : byB} className="left-1.5" />
-                  {pick === side && <span className={`${quiet} absolute inset-x-0 bottom-1.5 text-center text-[9px] text-ink`}>✓ In your mix</span>}
+                  {pick === side && (
+                    <span className={`${quiet} absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-ink px-2 py-0.5 text-[9px] whitespace-nowrap text-paper`}>✓ In your mix</span>
+                  )}
                 </button>
               );
             })}
