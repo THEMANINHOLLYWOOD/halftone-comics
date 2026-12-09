@@ -73,7 +73,7 @@ export function SheetControls({ ref, ...props }: Props) {
       )}
 
       <div className="w-full max-w-xl">
-        <h1 className="truncate font-display text-[20px] leading-tight uppercase tracking-wide sm:text-[22px]">
+        <h1 className="font-display text-[18px] leading-[1.1] tracking-wide text-balance uppercase sm:text-[22px]">
           {comic.title}
         </h1>
         {props.spread ? (

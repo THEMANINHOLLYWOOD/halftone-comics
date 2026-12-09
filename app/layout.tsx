@@ -15,7 +15,7 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://comics.inchipala.com";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: "Comics",
-  appleWebApp: { capable: true, title: "Comics", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Comics", statusBarStyle: "default" },
   description: BRAND.tagline,
   // The link preview: the card (opengraph-image.tsx) and, where previews play video, one cursor pencilling, inking and painting the
   // Pianissimo cover, on a seamless loop (made by tools/share-video).
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0b",
+  themeColor: "#f4f4f2",
   // Draw under the notch and home bar; the UI pads itself with safe-area insets.
   viewportFit: "cover",
 };

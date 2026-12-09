@@ -213,7 +213,7 @@ export function LetterLayer({ getRect, comic, page }: Props) {
                   maxLength={400}
                   aria-label={`Panel ${at + 1}: what is drawn`}
                   placeholder="What is drawn in this panel?"
-                  className="mt-1 w-full rounded-lg border border-line bg-ink/5 px-2.5 py-1.5 text-base leading-snug outline-none focus:border-ink sm:text-[13.5px]"
+                  className="mt-1 w-full rounded-lg border border-line bg-white/70 px-2.5 py-1.5 text-base leading-snug outline-none focus:border-ink sm:text-[13.5px]"
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {(panels[at].dialogue ?? []).length < MAX_BALLOONS && (

@@ -36,7 +36,7 @@ export function BuildLine({ comic }: { comic: Comic }) {
             <li key={page.id} className="flex w-[26px] flex-col items-center gap-0.5">
               <span
                 title={by ? `Drawn by ${by.label}` : page.status === "failed" ? "Could not be drawn" : "Waiting to be drawn"}
-                className={`relative block h-[39px] w-[26px] overflow-hidden rounded-[2px] bg-[#1f1f23] ring-1 transition-all duration-500 ${
+                className={`relative block h-[39px] w-[26px] overflow-hidden rounded-[2px] bg-white ring-1 transition-all duration-500 ${
                   page.status === "failed" ? "ring-accent" : now ? "build-now -translate-y-0.5 ring-ink" : "ring-line"
                 }`}
               >

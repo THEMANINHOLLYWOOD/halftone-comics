@@ -50,7 +50,7 @@ interface Props {
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-mute";
 const field =
-  "w-full rounded-lg border border-line bg-ink/5 px-3 py-2 text-base outline-none placeholder:text-mute focus:border-ink sm:text-[14px]";
+  "w-full rounded-lg border border-line bg-white/70 px-3 py-2 text-base outline-none placeholder:text-mute focus:border-ink sm:text-[14px]";
 
 /** A new board always has the same sheet names, so the server and the browser agree on them. */
 function freshBoard(): Board {
@@ -366,7 +366,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
         inert={!open}
         className={`fixed inset-0 z-40 transition-opacity duration-200 ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       >
-        <div className="absolute inset-0 bg-black/55 backdrop-blur-[3px]" onClick={onClose} />
+        <div className="absolute inset-0 bg-ink/25 backdrop-blur-[3px]" onClick={onClose} />
         <section
           role="dialog"
           aria-modal="true"
@@ -470,7 +470,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                         <span className="grid h-full place-items-center px-1 text-center font-mono text-[9px] uppercase text-mute">{kindOf(a.file)}</span>
                       )}
                       {!a.upload && !a.error && (
-                        <span className="absolute inset-0 bg-black/45">
+                        <span className="absolute inset-0 bg-ink/35">
                           <ProgressRing value={a.progress} />
                         </span>
                       )}
@@ -538,7 +538,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                       type="button"
                       aria-pressed={option.id === era}
                       onClick={() => setEra(option.id)}
-                      className={`flex h-10 shrink-0 items-center gap-2 rounded-full border px-3 text-[13px] transition-colors ${option.id === era ? "border-ink bg-ink/10" : "border-line hover:border-mute"}`}
+                      className={`flex h-10 shrink-0 items-center gap-2 rounded-full border px-3 text-[13px] transition-colors ${option.id === era ? "border-ink bg-white" : "border-line hover:border-mute"}`}
                     >
                       <span className="flex -space-x-1" aria-hidden>
                         {option.swatch.map((colour) => (
@@ -606,7 +606,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                           setBy(option.key);
                           if (admin) setModels(drawnBy(option.key));
                         }}
-                        className={`h-9 min-w-0 flex-1 rounded-full px-2 text-[13px] transition-colors ${on ? "bg-ink/15 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]" : "text-mute hover:text-ink"}`}
+                        className={`h-9 min-w-0 flex-1 rounded-full px-2 text-[13px] transition-colors ${on ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-mute hover:text-ink"}`}
                       >
                         {option.name}
                       </button>
@@ -762,12 +762,12 @@ function SheetCard({ slot, label, ask, photos, armed, over, onNote, onPlace, onU
             type="button"
             onClick={onPlace}
             aria-label={`Put the photo on ${label}`}
-            className="absolute inset-0 grid place-items-center bg-black/65 text-[11.5px] text-white"
+            className="absolute inset-0 grid place-items-center bg-paper/80 text-[11.5px]"
           >
             Put it here
           </button>
         )}
-        <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-white backdrop-blur-sm">
+        <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-paper/90 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink ring-1 ring-line">
           {label}
         </span>
       </div>
@@ -807,7 +807,7 @@ function SheetCard({ slot, label, ask, photos, armed, over, onNote, onPlace, onU
         maxLength={600}
         aria-label={`${label}: ${ask}`}
         placeholder={ask}
-        className="w-full rounded-lg border border-line bg-ink/5 px-2.5 py-1.5 text-[13px] leading-snug outline-none placeholder:text-mute focus:border-ink max-sm:text-base"
+        className="w-full rounded-lg border border-line bg-white/70 px-2.5 py-1.5 text-[13px] leading-snug outline-none placeholder:text-mute focus:border-ink max-sm:text-base"
       />
     </div>
   );

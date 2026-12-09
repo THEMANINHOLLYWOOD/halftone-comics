@@ -9,7 +9,7 @@ import { sharedPages } from "@/lib/pair";
 import { formatUsd, pageCost } from "@/lib/prices";
 import { upsertComic } from "@/lib/store";
 import type { Comic, ComicPage } from "@/lib/types";
-import { IconClose, IconNext, IconPrev } from "./icons";
+import { IconClose, IconMore, IconNext, IconPrev } from "./icons";
 
 type Mode = "slide" | "fade" | "side";
 type Side = "a" | "b";
@@ -51,8 +51,11 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
   const [picks, setPicks] = useState<Record<string, Side>>({});
   const [mixing, setMixing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The modes and the costs, behind one button.
+  const [menu, setMenu] = useState(false);
   const drag = useRef<{ x: number; fade: number; width: number; moved: boolean } | null>(null);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const menuOpen = useRef(false);
 
   const id = ids[Math.min(at, ids.length - 1)];
   const pa = a.pages.find((p) => p.id === id);
@@ -79,7 +82,10 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        if (menuOpen.current) setMenu(false);
+        else onClose();
+      }
       else if (event.key === "ArrowLeft") go(-1);
       else if (event.key === "ArrowRight") go(1);
     };
@@ -88,6 +94,10 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
     // go only moves a counter
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose]);
+
+  useEffect(() => {
+    menuOpen.current = menu;
+  }, [menu]);
 
   const choose = (side: Side) => setPicks((now) => ({ ...now, [id]: side }));
 
@@ -159,45 +169,71 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
   };
 
   const zoomStyle = zoom ? { transform: "scale(2.4)", transformOrigin: `${zoom.x * 100}% ${zoom.y * 100}%` } : undefined;
+  const canMix = ready && fromA > 0 && fromB > 0;
+  const costOf = (page: ComicPage | undefined) => {
+    const cost = page ? pageCost(page) : null;
+    return cost ? formatUsd(cost.usd) : null;
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-stage" role="dialog" aria-modal aria-label={`Compare two versions of ${a.title}`}>
-      {/* Top: what this is, and the way out. */}
-      <header className="flex items-center gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      {/* Top: the way out, the title, and everything else behind one button. */}
+      <header className="flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <button type="button" onClick={onClose} aria-label="Close" className="glass grid h-11 w-11 shrink-0 place-items-center rounded-full transition-transform active:scale-95">
           <IconClose />
         </button>
-        <div className="min-w-0 flex-1 text-center">
-          <h2 className="truncate font-display text-[19px] leading-tight uppercase tracking-wide">{a.title}</h2>
-          <p className={`${quiet} truncate text-[9.5px] text-mute`}>
-            {houseA} {formatUsd(total(a))} · {houseB} {formatUsd(total(b))}
-          </p>
-        </div>
-        <span className="h-11 w-11 shrink-0" aria-hidden />
+        {/* The whole title, wrapping if it must: never cut short. */}
+        <h2 className="min-w-0 flex-1 pt-1 text-center font-display text-[16px] leading-[1.15] tracking-wide text-balance uppercase">{a.title}</h2>
+        <button
+          type="button"
+          onClick={() => setMenu((v) => !v)}
+          aria-expanded={menu}
+          aria-label="How to compare, and what each cost"
+          className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-transform active:scale-95 ${menu ? "glass-cta" : "glass"}`}
+        >
+          <IconMore />
+        </button>
       </header>
 
-      {/* How to lay them together. */}
-      <div className="glass mx-auto mt-1 flex rounded-full p-1" role="radiogroup" aria-label="How to compare">
-        {MODES.map((m) => (
-          <button
-            key={m.key}
-            type="button"
-            role="radio"
-            aria-checked={mode === m.key}
-            title={m.hint}
-            onClick={() => {
-              setMode(m.key);
-              setZoom(null);
-            }}
-            className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${mode === m.key ? "glass-cta" : "text-mute hover:text-ink"}`}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      {menu && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} aria-hidden />
+          <div className="more-sheet glass-panel absolute top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)] right-2 z-20 w-64 rounded-3xl p-2">
+            <div className="flex flex-col" role="radiogroup" aria-label="How to compare">
+              {MODES.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === m.key}
+                  onClick={() => {
+                    setMode(m.key);
+                    setZoom(null);
+                    setMenu(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-2xl px-3 py-2 text-left active:bg-ink/5"
+                >
+                  <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full ring-1 ${mode === m.key ? "bg-ink ring-ink" : "ring-line"}`}>
+                    {mode === m.key && <span className="h-1.5 w-1.5 rounded-full bg-paper" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[14px] text-ink">{m.label}</span>
+                    <span className="block text-[11.5px] leading-snug text-mute">{m.hint}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className={`${quiet} mt-1 border-t border-line px-3 pt-2.5 pb-1.5 text-[9.5px] leading-relaxed text-mute`}>
+              {houseA} {formatUsd(total(a))} · {houseB} {formatUsd(total(b))}
+              <br />
+              <span className="normal-case tracking-normal font-sans text-[11.5px]">A mix costs nothing: no page is drawn again.</span>
+            </p>
+          </div>
+        </>
+      )}
 
-      {/* The page itself, both versions. */}
-      <div className="relative min-h-0 flex-1 px-3 py-2" style={{ containerType: "size" }}>
+      {/* The page itself, both versions, with nothing laid over the art. */}
+      <div className="relative min-h-0 flex-1 px-2 pt-2" style={{ containerType: "size" }}>
         {mode === "side" ? (
           <div className="flex h-full items-center justify-center gap-2">
             {(["a", "b"] as const).map((side) => {
@@ -212,16 +248,12 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                   onPointerCancel={() => (drag.current = null)}
                   aria-pressed={pick === side}
                   aria-label={`Use ${side === "a" ? byA : byB}'s ${pageLabel(a, pa).toLowerCase()}`}
-                  className={`relative touch-pan-y overflow-hidden rounded-[3px] bg-[#1f1f23] transition-shadow ${
-                    pick === side ? "ring-[3px] ring-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.6)]" : "ring-1 ring-line opacity-80"
+                  className={`relative touch-pan-y overflow-hidden rounded-[3px] bg-white transition-[box-shadow,opacity] ${
+                    pick === side ? "ring-[3px] ring-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.45)]" : "ring-1 ring-line opacity-70"
                   }`}
                   style={{ width: "min(calc(50cqw - 0.25rem), calc(100cqh * 2 / 3))", aspectRatio: "2 / 3" }}
                 >
                   <Layer page={page} style={zoomStyle} />
-                  <Label text={side === "a" ? byA : byB} className="left-1.5" />
-                  {pick === side && (
-                    <span className={`${quiet} absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-ink px-2 py-0.5 text-[9px] whitespace-nowrap text-paper`}>✓ In your mix</span>
-                  )}
                 </button>
               );
             })}
@@ -236,7 +268,7 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
                 drag.current = null;
                 setDragging(false);
               }}
-              className="relative cursor-ew-resize touch-none overflow-hidden rounded-[3px] bg-[#1f1f23] shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_2px_4px_rgb(0_0_0/0.5),0_30px_60px_-24px_rgb(0_0_0/0.95)] select-none"
+              className="relative cursor-ew-resize touch-none overflow-hidden rounded-[3px] bg-white shadow-[0_2px_4px_rgb(0_0_0/0.12),0_18px_40px_-20px_rgb(0_0_0/0.55)] select-none"
               style={{ width: "min(100cqw, calc(100cqh * 2 / 3))", aspectRatio: "2 / 3" }}
               aria-label={MODES.find((m) => m.key === mode)?.hint}
             >
@@ -244,50 +276,52 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
               <Layer page={pb} style={zoomStyle} />
               <div
                 className={`absolute inset-0 ${dragging ? "" : "transition-[clip-path,opacity] duration-700 ease-out"}`}
-                style={
-                  mode === "slide"
-                    ? { clipPath: `inset(0 ${(1 - split) * 100}% 0 0)` }
-                    : { opacity: 1 - fade }
-                }
+                style={mode === "slide" ? { clipPath: `inset(0 ${(1 - split) * 100}% 0 0)` } : { opacity: 1 - fade }}
               >
                 <Layer page={pa} style={zoomStyle} />
               </div>
               {mode === "slide" && (
-                <div
-                  className={`pointer-events-none absolute inset-y-0 w-0 ${dragging ? "" : "transition-[left] duration-700 ease-out"}`}
-                  style={{ left: `${split * 100}%` }}
+                // Only a hairline crosses the art; the grip is under the page.
+                <span
                   aria-hidden
-                >
-                  <span className="absolute inset-y-0 -left-px w-0.5 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.35),0_0_12px_rgb(255_255_255/0.5)]" />
-                  <span className="absolute top-1/2 -left-4 grid h-8 w-8 -translate-y-1/2 place-items-center glass rounded-full text-ink">
-                    <span className="text-[11px] leading-none">◀▶</span>
-                  </span>
-                </div>
+                  className={`pointer-events-none absolute inset-y-0 -ml-px w-0.5 bg-paper shadow-[0_0_0_1px_rgb(0_0_0/0.25)] ${dragging ? "" : "transition-[left] duration-700 ease-out"}`}
+                  style={{ left: `${split * 100}%` }}
+                />
               )}
-              <Label text={byA} className="left-1.5" style={{ opacity: mode === "slide" ? (split > 0.12 ? 1 : 0) : 0.35 + 0.65 * (1 - fade) }} />
-              <Label text={byB} className="right-1.5" style={{ opacity: mode === "slide" ? (split < 0.88 ? 1 : 0) : 0.35 + 0.65 * fade }} />
             </div>
           </div>
         )}
-        {zoom && (
-          <button
-            type="button"
-            onClick={() => setZoom(null)}
-            className={`${quiet} absolute top-3 left-1/2 h-8 -translate-x-1/2 glass rounded-full px-3 text-[10px] text-ink`}
-          >
+      </div>
+
+      {/* Under the page: which side is which, and where the wipe is. */}
+      <div className="mx-auto flex h-7 w-full items-center px-3" style={{ maxWidth: "min(100vw, 30rem)" }}>
+        {zoom ? (
+          <button type="button" onClick={() => setZoom(null)} className={`${quiet} mx-auto h-7 rounded-full px-3 text-[10px] text-ink glass`}>
             Zoom out
           </button>
+        ) : mode === "side" ? (
+          <p className={`${quiet} mx-auto text-[9.5px] text-mute`}>Tap the page you like</p>
+        ) : (
+          <div className="relative mx-auto h-full w-full" aria-hidden>
+            <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
+            <span
+              className={`absolute top-1/2 grid h-6 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full glass text-[9px] leading-none text-ink ${dragging ? "" : "transition-[left] duration-700 ease-out"}`}
+              style={{ left: `${(mode === "slide" ? split : 1 - fade) * 100}%` }}
+            >
+              ◀▶
+            </span>
+          </div>
         )}
       </div>
 
       {/* Which version of this page goes in the mix. */}
-      <div className="flex items-center gap-1.5 px-3">
+      <div className="flex items-center gap-1.5 px-2 pt-1">
         <button type="button" onClick={() => go(-1)} disabled={at === 0} aria-label="Previous page" className="grid h-11 w-9 shrink-0 place-items-center disabled:opacity-25">
           <IconPrev />
         </button>
         {(["a", "b"] as const).map((side) => {
           const page = side === "a" ? pa : pb;
-          const cost = page ? pageCost(page) : null;
+          const cost = costOf(page);
           return (
             <button
               key={side}
@@ -295,13 +329,12 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
               onClick={() => choose(side)}
               disabled={page?.status !== "ready"}
               aria-pressed={pick === side}
-              className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] transition-colors disabled:opacity-40 ${
+              className={`flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] transition-colors disabled:opacity-40 ${
                 pick === side ? "glass-cta font-medium" : "glass text-ink"
               }`}
             >
-              {pick === side && <span aria-hidden>✓</span>}
               <span className="truncate">{side === "a" ? byA : byB}</span>
-              {cost && <span className={`font-mono text-[10px] tabular-nums ${pick === side ? "text-black/55" : "text-mute"}`}>{formatUsd(cost.usd)}</span>}
+              {cost && <span className={`font-mono text-[10px] tabular-nums ${pick === side ? "text-paper/60" : "text-mute"}`}>{cost}</span>}
             </button>
           );
         })}
@@ -310,62 +343,46 @@ export function Compare({ a, b, startPage, onClose, onMixed }: Props) {
         </button>
       </div>
 
-      {/* Your mix so far: each page as picked. */}
-      <ol className="mx-auto mt-2 flex max-w-full gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none]" aria-label="Your mix, page by page">
-        {ids.map((pageId, i) => {
-          const side = picks[pageId] ?? "a";
-          const page = (side === "a" ? a : b).pages.find((p) => p.id === pageId);
-          const label = pageId === "cover" ? "Cover" : pageId === "back" ? "Back" : String(pageNumber(a.pages, pageId));
-          return (
-            <li key={pageId}>
-              <button
-                type="button"
-                onClick={() => {
-                  setZoom(null);
-                  setAt(i);
-                }}
-                aria-current={i === at}
-                aria-label={`${label}: ${side === "a" ? houseA : houseB}`}
-                className="flex flex-col items-center gap-0.5"
-              >
-                <span className={`relative block h-[42px] w-[28px] overflow-hidden rounded-[2px] bg-[#1f1f23] transition-all ${i === at ? "-translate-y-0.5 ring-2 ring-ink" : "ring-1 ring-line"}`}>
-                  {page?.urls ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- a 320px thumbnail
-                    <img key={page.urls.w320} src={page.urls.w320} alt="" className="build-in h-full w-full object-cover" />
-                  ) : (
-                    <span className={`block h-full w-full ${page?.status === "pending" ? "build-shimmer" : "bg-ink/5"}`} />
-                  )}
-                  <span className={`absolute right-0.5 bottom-0.5 h-1.5 w-1.5 rounded-full ${side === "a" ? "bg-ink" : "bg-accent"}`} />
-                </span>
-                <span className="font-mono text-[8.5px] leading-none text-mute uppercase">{label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-
-      {/* Make it. */}
-      <div className="flex flex-col items-center gap-1 px-4 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Your mix so far, as dots: black for the first version, red for the second. */}
+      <div className="flex flex-col items-center gap-2 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <ol className="flex h-4 items-center gap-1.5" aria-label="Your mix, page by page">
+          {ids.map((pageId, i) => {
+            const side = picks[pageId] ?? "a";
+            const label = pageId === "cover" ? "Cover" : pageId === "back" ? "Back" : `Page ${pageNumber(a.pages, pageId)}`;
+            return (
+              <li key={pageId}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(null);
+                    setAt(i);
+                  }}
+                  aria-current={i === at}
+                  aria-label={`${label}: ${side === "a" ? houseA : houseB}`}
+                  className="grid h-4 place-items-center"
+                >
+                  <span className={`block h-1.5 rounded-full transition-all ${i === at ? "w-4" : "w-1.5"} ${side === "a" ? "bg-ink" : "bg-accent"}`} />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
         {error && (
           <p className="text-center text-[12.5px] text-accent" role="alert">
             {error}
           </p>
         )}
-        <button
-          type="button"
-          onClick={() => void mix()}
-          disabled={!ready || fromB === 0 || fromA === 0 || mixing}
-          className="glass-cta h-11 w-full max-w-sm rounded-full px-4 text-[14px] font-medium transition-transform active:scale-95 disabled:bg-none disabled:bg-ink/10 disabled:text-mute disabled:shadow-none"
-        >
-          {mixing ? "Making your mix…" : `Make my mix · ${fromA} ${houseA} + ${fromB} ${houseB}`}
-        </button>
-        <p className="text-center text-[11.5px] text-mute">
-          {!ready
-            ? "You can mix once both versions are finished."
-            : fromB === 0 || fromA === 0
-              ? `Pick a page from each to mix them. A mix costs nothing: no page is drawn again.`
-              : "Your mix is a new comic. Both versions stay as they are."}
-        </p>
+        {/* Only once there is a mix to make: a page from each. */}
+        {canMix && (
+          <button
+            type="button"
+            onClick={() => void mix()}
+            disabled={mixing}
+            className="glass-cta h-10 rounded-full px-5 text-[13.5px] font-medium transition-transform active:scale-95 disabled:opacity-60"
+          >
+            {mixing ? "Making your mix…" : `Make my mix · ${fromA} + ${fromB}`}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -391,16 +408,5 @@ function Layer({ page, style }: { page: ComicPage | undefined; style?: React.CSS
       className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 ease-out"
       style={style}
     />
-  );
-}
-
-function Label({ text, className, style }: { text: string; className: string; style?: React.CSSProperties }) {
-  return (
-    <span
-      className={`pointer-events-none absolute top-1.5 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[9.5px] tracking-[0.12em] text-white uppercase backdrop-blur-sm transition-opacity ${className}`}
-      style={style}
-    >
-      {text}
-    </span>
   );
 }

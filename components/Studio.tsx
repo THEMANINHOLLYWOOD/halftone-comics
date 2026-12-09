@@ -50,6 +50,8 @@ import { MarkLayer } from "./MarkLayer";
 import { PageViewer } from "./PageViewer";
 import { SheetControls } from "./SheetControls";
 import { StageCanvas } from "./StageCanvas";
+import { Tour } from "./Tour";
+import { markTourSeen, tourSeen } from "@/lib/tour";
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em]";
 const round =
@@ -117,6 +119,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const [indexOpen, setIndexOpen] = useState(false);
   /** Admin only: what each comic cost to make. */
   const [costsOpen, setCostsOpen] = useState(false);
+  // The walkthrough: by itself on a first visit, and again on asking.
+  const [touring, setTouring] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -180,6 +184,26 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   }, [notice]);
 
   const visible = useMemo(() => comics ?? [], [comics]);
+  // Real pages for the walkthrough to show: one from each of the first comics that have them.
+  const tourPictures = useMemo(() => {
+    const out: string[] = [];
+    for (const c of visible) {
+      const page = c.pages.find((p) => p.kind === "page" && p.status === "ready" && p.urls) ?? c.pages.find((p) => p.status === "ready" && p.urls);
+      if (page?.urls) out.push(page.urls.w640);
+      if (out.length >= 6) break;
+    }
+    return out;
+  }, [visible]);
+  const shelfLoaded = comics !== null;
+  useEffect(() => {
+    if (!shelfLoaded || tourSeen()) return;
+    // A beat after the shelf appears. Remembered at once, so a reload never shows it twice.
+    const start = window.setTimeout(() => {
+      markTourSeen();
+      setTouring(true);
+    }, 500);
+    return () => window.clearTimeout(start);
+  }, [shelfLoaded]);
   const reading = useMemo(() => comics?.find((c) => c.id === readingId) ?? null, [comics, readingId]);
   // Comics this device has never opened (and did not make) wait in their sealed bags.
   const [sealVersion, setSealVersion] = useState(0);
@@ -954,6 +978,11 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
               {indexOpen ? <IconClose /> : <IconGrid />}
             </button>
           )}
+          {!phone && !reading && (
+            <button type="button" onClick={() => setTouring(true)} aria-label="Show me around" title="Show me around" className={`${round} text-[15px] font-semibold`}>
+              ?
+            </button>
+          )}
           {admin && !reading && (
             <button type="button" onClick={() => setCostsOpen(true)} aria-label="What comics cost" title="What comics cost (only you see this)" className={`${round} font-mono text-[15px]`}>
               $
@@ -972,7 +1001,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       </header>
 
       {/* What is new, once: on the plain stage only, never over the editor, the board or the index. */}
-      {mounted && !editOpen && !boardOpen && !indexOpen && <NewsSlip keys={info.keys} onTry={(news) => composer.current?.open(news.by)} />}
+      {mounted && !touring && !editOpen && !boardOpen && !indexOpen && <NewsSlip keys={info.keys} onTry={(news) => composer.current?.open(news.by)} />}
 
       {comics === null && !loadError && (
         <p className={`${quiet} absolute inset-0 grid place-items-center text-mute`}>Opening the shelf…</p>
@@ -1021,8 +1050,10 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           onBook={(target, at) => openAt(target, at, false)}
           hasTwin={(target) => !!twinFor(target)}
           onCompare={(target, at) => compareWith(target, target.pages[at]?.id)}
+          onTour={() => setTouring(true)}
         />
       )}
+      {touring && <Tour pictures={tourPictures} onDone={() => setTouring(false)} />}
       {comparing && (
         <Compare
           a={comparing.a}
@@ -1038,7 +1069,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         />
       )}
       {feedShown && notice && (
-        <p className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] z-30 px-6 text-center text-[12.5px] text-accent" role="status">
+        // Up in the header's empty left side, so it never sits on a comic.
+        <p className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[8.5rem] left-3 z-30 flex h-11 items-center text-left text-[12.5px] leading-tight text-accent" role="status">
           {notice}
         </p>
       )}
@@ -1153,7 +1185,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
                     }}
                     className="group block w-full text-left"
                   >
-                    <span className="block aspect-[2/3] overflow-hidden rounded-[3px] bg-paper shadow-[0_1px_2px_rgb(0_0_0/0.4),0_12px_28px_-12px_rgb(0_0_0/0.9)] ring-1 ring-white/10 transition-transform duration-200 group-hover:-translate-y-1 group-hover:-rotate-1">
+                    <span className="block aspect-[2/3] overflow-hidden rounded-[3px] bg-paper shadow-[0_1px_2px_rgb(0_0_0/0.15),0_12px_28px_-14px_rgb(0_0_0/0.5)] ring-1 ring-line transition-transform duration-200 group-hover:-translate-y-1 group-hover:-rotate-1">
                       {thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element -- stored at thumbnail size already
                         <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -1224,7 +1256,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 function PasscodePrompt({ error, onCancel, onUnlock }: { error?: string; onCancel(): void; onUnlock(value: string): void }) {
   const [value, setValue] = useState("");
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 px-5 backdrop-blur-sm" onClick={onCancel}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/20 px-5" onClick={onCancel}>
       <form
         role="dialog"
         aria-label="Studio passcode"
@@ -1248,7 +1280,7 @@ function PasscodePrompt({ error, onCancel, onUnlock }: { error?: string; onCance
           value={value}
           onChange={(event) => setValue(event.target.value)}
           data-keep-paste
-          className="mt-3 w-full rounded-lg border border-line bg-ink/5 px-3 py-2.5 text-base outline-none focus:border-ink sm:text-[14px]"
+          className="mt-3 w-full rounded-lg border border-line bg-white/70 px-3 py-2.5 text-base outline-none focus:border-ink sm:text-[14px]"
         />
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onCancel} className={`${quiet} h-11 px-3 text-mute hover:text-ink`}>

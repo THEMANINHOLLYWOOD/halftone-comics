@@ -45,7 +45,7 @@ interface Props {
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-mute";
 const boxBase =
-  "rounded-lg border border-line bg-ink/5 px-2.5 py-1.5 text-base leading-snug outline-none placeholder:text-mute focus:border-ink sm:text-[13.5px]";
+  "rounded-lg border border-line bg-white/70 px-2.5 py-1.5 text-base leading-snug outline-none placeholder:text-mute focus:border-ink sm:text-[13.5px]";
 /** A box as wide as its row; in a row of several, each says its own width. */
 const box = `${boxBase} w-full`;
 const round = "grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink hover:bg-ink/10 disabled:pointer-events-none disabled:opacity-25";
@@ -384,7 +384,7 @@ export function EditPanel({
                         aria-pressed={chosen === h.key}
                         onClick={() => setHouse(h.key)}
                         title={h.key === own ? `${h.name} drew this page` : `Redraw with ${h.name} instead`}
-                        className={`h-8 flex-1 rounded-full px-2 text-[12.5px] transition-colors ${chosen === h.key ? "bg-ink/15 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]" : "text-mute hover:text-ink"}`}
+                        className={`h-8 flex-1 rounded-full px-2 text-[12.5px] transition-colors ${chosen === h.key ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-mute hover:text-ink"}`}
                       >
                         {h.name}
                         {h.key === own ? " · its own" : ""}

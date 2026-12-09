@@ -88,7 +88,7 @@ export function CostsPanel({ onClose, onOpen }: { onClose(): void; onOpen(id: st
                     type="button"
                     aria-pressed={sort === key}
                     onClick={() => setSort(key)}
-                    className={`h-8 rounded-full px-3 ${sort === key ? "bg-ink/15 shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]" : "text-mute"}`}
+                    className={`h-8 rounded-full px-3 ${sort === key ? "bg-white shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-mute"}`}
                   >
                     {key === "usd" ? "Dearest" : "Newest"}
                   </button>
