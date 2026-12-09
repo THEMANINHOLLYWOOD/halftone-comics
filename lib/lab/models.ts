@@ -147,7 +147,7 @@ export function estimate(model: LabModel, tool: LabTool): number {
     if (tool === "upscale") return 0.113;
     if (tool === "layers") return 0.2;
     if (tool === "depth") return 0.08;
-    if (tool === "glass") return 0.16;
+    if (tool === "glass") return 0.48;
     return 0.04;
   }
   const base = model === "flare" ? 0.03 : 0.06;
