@@ -57,7 +57,7 @@ export function ShowcaseCard({ s, example, src, loading, onTry, index }: { s: Sh
           <p className="mt-1 text-[14px] leading-snug text-mute">{s.line}</p>
           {s.credit && (
             <a href={s.credit.url} target="_blank" rel="noreferrer noopener" className="mt-1.5 inline-block text-[12px] text-mute underline underline-offset-2">
-              Seen first from {s.credit.handle ? `@${s.credit.handle}` : s.credit.name}
+              Seen first from {s.credit.handle ? `@${s.credit.handle.replace(/^@/, "")}` : s.credit.name}
             </a>
           )}
         </div>

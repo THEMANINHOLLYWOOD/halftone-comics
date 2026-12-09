@@ -374,7 +374,11 @@ export async function runLab(input: RunInput, signal?: AbortSignal): Promise<Run
         break;
       }
       case "animate": {
-        const r = await go({ format: "gif", frames: 8 });
+        // 9 frames tile a 3x3 sheet; keeping each frame within 1024px keeps the sheet under OpenAI's 3840px limit.
+        const [w, h] = size.split("x").map(Number);
+        const k = Math.min(1, 1024 / Math.max(w, h));
+        const r16 = (n: number) => Math.max(256, Math.round((n * k) / 16) * 16);
+        const r = await go({ format: "gif", frames: 9, size: `${r16(w)}x${r16(h)}` });
         for (const o of r.images) await keep(o, "gif", "Loop");
         break;
       }

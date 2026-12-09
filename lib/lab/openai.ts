@@ -55,7 +55,9 @@ export async function gptImage(call: OpenAICall): Promise<OpenAIResult> {
   if (call.quality) body.quality = call.quality;
   if (call.complexity) body.complexity = call.complexity;
   if (call.background && call.background !== "auto") body.background = call.background;
-  if (format === "gif") body.frame_count = Math.max(2, Math.min(16, call.frames ?? 8));
+  if (format === "gif") body.frame_count = Math.max(2, Math.min(16, call.frames ?? 9));
+  // SVG output is written by a separate author model, which the API asks us to name.
+  if (format === "svg") body.svg = { model: process.env.OPENAI_SVG_MODEL || "gpt-6.1-sol", reasoning: { effort: "low" } };
   if (editing) body.images = call.images!.slice(0, 16).map((i) => ({ image_url: dataUrl(i.data, i.mime) }));
   if (call.markup) body.markup = { image_url: dataUrl(call.markup, "image/png") };
 

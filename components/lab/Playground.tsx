@@ -5,6 +5,7 @@
 // Every result can be worked on again, so edits stack up the way Nano Banana
 // 3 is meant to be used: change one thing, keep everything else.
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadImage, runApi, shrinkImage, triesApi, videoInput } from "@/lib/lab/client";
@@ -15,6 +16,8 @@ import { AliveViewer } from "./AliveViewer";
 import { MarkCanvas, type MarkHandle } from "./MarkCanvas";
 import { Paint3D } from "./Paint3D";
 import { Techniques, type TryIt } from "./Techniques";
+
+const MeshViewer = dynamic(() => import("./MeshViewer").then((m) => m.MeshViewer), { ssr: false });
 
 type Pick = LabModel | "both";
 
@@ -100,6 +103,7 @@ export function Playground() {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [layers, setLayers] = useState<{ outs: RunOutput[]; hidden: Set<number> } | null>(null);
   const [alive, setAlive] = useState<{ color: string; depth: string; normal: string } | null>(null);
+  const [solid, setSolid] = useState(true);
   const [history, setHistory] = useState<Picture[]>([]);
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -323,7 +327,17 @@ export function Playground() {
       {/* The picture */}
       <main className="relative min-h-0 flex-1 px-3 pb-2">
         {alive ? (
-          <AliveViewer color={alive.color} depth={alive.depth} normal={alive.normal} />
+          <div className="relative h-full w-full">
+            {solid ? <MeshViewer color={alive.color} depth={alive.depth} normal={alive.normal} /> : <AliveViewer color={alive.color} depth={alive.depth} normal={alive.normal} />}
+            <div className="absolute left-1/2 top-3 flex -translate-x-1/2 gap-1 rounded-full p-1 glass">
+              <button type="button" onClick={() => setSolid(true)} className={`h-8 rounded-full px-3 text-[12px] font-medium ${solid ? "bg-ink text-white" : ""}`}>
+                3D mesh
+              </button>
+              <button type="button" onClick={() => setSolid(false)} className={`h-8 rounded-full px-3 text-[12px] font-medium ${solid ? "" : "bg-ink text-white"}`}>
+                Tilt
+              </button>
+            </div>
+          </div>
         ) : runs && runs.length > 1 ? (
           <div className="grid h-full grid-rows-2 gap-2 sm:grid-cols-2 sm:grid-rows-1">
             {runs.map((r) => {
