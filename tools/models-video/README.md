@@ -93,7 +93,8 @@ How the mix is put together:
 - The whole mix is brought to about -16 LUFS with a limiter at -1.5 dB, and
   written as 48 kHz stereo, exactly 15 seconds.
 
-The committed film is silent until `sound.mjs` has been run with a key.
+The committed film has this sound on it, made from the takes in `sound/raw/`.
+Remixing them (`--mix`) needs no key and costs nothing.
 
 ## How it works
 
