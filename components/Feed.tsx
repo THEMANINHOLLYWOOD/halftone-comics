@@ -101,7 +101,7 @@ export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onB
         />
       ))}
       {chrome && comics.length > 1 && current === 0 && (
-        <p className={`${quiet} pointer-events-none fixed inset-x-0 bottom-[max(10rem,calc(env(safe-area-inset-bottom)+9.5rem))] z-10 text-center text-mute feed-hint`}>
+        <p className={`${quiet} pointer-events-none fixed inset-x-0 bottom-[max(11rem,calc(env(safe-area-inset-bottom)+10.5rem))] z-10 text-center text-mute feed-hint`}>
           Swipe up for the next comic
         </p>
       )}
@@ -145,7 +145,7 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
         className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
       >
         {pages.map((p, i) => (
-          <div key={p.id} className="relative grid h-full w-full shrink-0 snap-center place-items-center px-3 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[calc(env(safe-area-inset-bottom)+9rem)]">
+          <div key={p.id} className="relative grid h-full w-full shrink-0 snap-center place-items-center px-3 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[calc(env(safe-area-inset-bottom)+10rem)]">
             <Sheet page={p} load={near && Math.abs(i - page) <= 1} label={`${comic.title}, ${pageLabel(comic, p).toLowerCase()}`} />
           </div>
         ))}
@@ -157,11 +157,11 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
         <div className={`flex w-full flex-col gap-1.5 transition-opacity duration-200 ${chrome ? "opacity-100" : "opacity-0"}`}>
           {/* The title gets the whole width, so a long one still reads. */}
           <h2 className="line-clamp-2 text-left font-display text-[21px] leading-tight uppercase tracking-wide">{comic.title}</h2>
-          <div className="flex w-full items-center gap-3">
-          <p className={`${quiet} min-w-0 flex-1 truncate text-left text-mute`}>
+          <p className={`${quiet} w-full truncate text-left text-mute`}>
             {getEra(comic.era).name} · No. {comic.issue ?? 1}
             {by && <ModelTag label={by.label} />}
           </p>
+          <div className="flex w-full items-center gap-3">
           {chrome && (
             <div className="flex shrink-0 items-center gap-1.5">
               {film && (
