@@ -1165,7 +1165,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 
       {editOpen && !boardOpen && page?.status === "ready" && <MarkLayer getRect={sheetRect} marks={marks} onChange={setMarks} quiet={page.kind === "page"} />}
       {editOpen && !boardOpen && comic && page?.status === "ready" && page.kind === "page" && <LetterLayer getRect={sheetRect} comic={comic} page={page} />}
-      {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} />}
+      {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} hint={!touring} />}
 
       {indexOpen && !reading && (
         <div className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-stage px-4 pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.5rem)] pb-16 sm:px-7">

@@ -100,7 +100,7 @@ export function Tour({ pictures, onDone }: Props) {
   const scene = scenes[at];
 
   return (
-    <div className="tour fixed inset-0 z-[60] flex flex-col bg-stage" role="dialog" aria-modal aria-label="A quick look around">
+    <div className="tour fixed inset-0 z-[70] flex flex-col bg-stage" role="dialog" aria-modal aria-label="A quick look around">
       {/* Where we are, story style, and the way out. */}
       <div className="flex flex-col gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex gap-1" aria-hidden>
@@ -172,8 +172,8 @@ function SceneMake() {
       <div className="tour-rise absolute inset-x-3 bottom-3 rounded-3xl bg-white p-4 shadow-[0_20px_40px_-24px_rgb(0_0_0/0.5)] ring-1 ring-line" style={delay(0.5)}>
         <p className="font-mono text-[9px] tracking-[0.16em] text-mute uppercase">Your idea</p>
         <p className="mt-1.5 rounded-xl border border-line px-3 py-2.5 text-[13px] text-ink">
-          <span className="tour-type inline-block overflow-hidden align-bottom whitespace-nowrap" style={delay(1)}>
-            Grumpy Andy takes an Uber
+          <span className="tour-type inline-block max-w-full overflow-hidden align-bottom whitespace-nowrap" style={delay(1)}>
+            Andy takes an Uber
           </span>
           <span className="tour-caret ml-px inline-block h-3.5 w-px bg-ink align-[-2px]" />
         </p>

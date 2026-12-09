@@ -168,7 +168,7 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
           <div
             key={p.id}
             className={`relative grid h-full w-full shrink-0 snap-center place-items-center [perspective:1100px] px-2 pt-[calc(env(safe-area-inset-top)+3.75rem)] ${
-              busy ? "pb-[calc(env(safe-area-inset-bottom)+11.5rem)]" : "pb-[calc(env(safe-area-inset-bottom)+6rem)]"
+              busy ? "pb-[calc(env(safe-area-inset-bottom)+14rem)]" : "pb-[calc(env(safe-area-inset-bottom)+8.25rem)]"
             }`}
           >
             <Sheet page={p} load={near && Math.abs(i - page) <= 1} label={`${comic.title}, ${pageLabel(comic, p).toLowerCase()}`} />
@@ -178,36 +178,36 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {busy && <BuildLine comic={comic} />}
-        <div className={`flex w-full items-center gap-3 transition-opacity duration-200 ${chrome ? "opacity-100" : "opacity-0"}`}>
-          <div className="min-w-0 flex-1 text-left">
-            {/* The whole title, on up to two lines: never cut short. */}
-            <h2 className="font-display text-[17px] leading-[1.1] tracking-wide text-balance uppercase">{comic.title}</h2>
-            <p className={`${quiet} mt-0.5 text-[9.5px] text-mute`}>
+        <div className={`flex w-full flex-col gap-1.5 transition-opacity duration-200 ${chrome ? "opacity-100" : "opacity-0"}`}>
+          {/* The whole title, on its own line and up to two: never cut short. */}
+          <h2 className="text-left font-display text-[19px] leading-[1.1] tracking-wide text-balance uppercase">{comic.title}</h2>
+          <div className="flex items-center gap-3">
+            <p className={`${quiet} min-w-0 flex-1 truncate text-left text-[9.5px] text-mute`}>
               {[by?.label, cost ? `${cost.estimated ? "~" : ""}${formatUsd(cost.usd)}` : null].filter(Boolean).join(" · ") || `No. ${comic.issue ?? 1}`}
             </p>
+            {chrome && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {!busy && comic.status !== "failed" && (
+                  <button type="button" onClick={onShare} aria-label="Share" title="Share" className={pill}>
+                    <IconShare size={18} />
+                  </button>
+                )}
+                <button type="button" onClick={onMore} aria-label="More" title="More" className={pill}>
+                  <IconMore size={18} />
+                </button>
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={onEdit}
+                    className="pointer-events-auto flex h-11 items-center gap-1.5 glass-cta rounded-full pr-4 pl-3 text-[13px] font-medium transition-transform active:scale-95"
+                  >
+                    <IconEdit size={17} />
+                    Edit
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-          {chrome && (
-            <div className="flex shrink-0 items-center gap-1.5">
-              {!busy && comic.status !== "failed" && (
-                <button type="button" onClick={onShare} aria-label="Share" title="Share" className={pill}>
-                  <IconShare size={18} />
-                </button>
-              )}
-              <button type="button" onClick={onMore} aria-label="More" title="More" className={pill}>
-                <IconMore size={18} />
-              </button>
-              {onEdit && (
-                <button
-                  type="button"
-                  onClick={onEdit}
-                  className="pointer-events-auto flex h-11 items-center gap-1.5 glass-cta rounded-full pr-4 pl-3 text-[13px] font-medium transition-transform active:scale-95"
-                >
-                  <IconEdit size={17} />
-                  Edit
-                </button>
-              )}
-            </div>
-          )}
         </div>
         <div className="flex h-2 items-center gap-1" aria-label={`Page ${page + 1} of ${pages.length}`}>
           {pages.map((p, i) => (
@@ -322,7 +322,7 @@ function Sheet({ page, load, label }: { page: ComicPage; load: boolean; label: s
           className={`max-h-full max-w-full rounded-[3px] object-contain shadow-[0_2px_4px_rgb(0_0_0/0.12),0_18px_40px_-20px_rgb(0_0_0/0.55)] transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
         />
       ) : (
-        <div className={`aspect-[2/3] max-h-full w-full max-w-[min(100%,calc((100dvh-10rem)*2/3))] rounded-[3px] ${page.status === "pending" ? "build-shimmer" : page.status === "failed" ? "bg-accent/10" : "bg-ink/5"}`}>
+        <div className={`aspect-[2/3] max-h-full w-full max-w-[min(100%,calc((100dvh-12rem)*2/3))] rounded-[3px] ${page.status === "pending" ? "build-shimmer" : page.status === "failed" ? "bg-accent/10" : "bg-ink/5"}`}>
           {page.status === "failed" && <p className="grid h-full place-items-center px-6 text-center text-[13px] text-accent">{page.error ?? "This page could not be drawn."}</p>}
         </div>
       )}

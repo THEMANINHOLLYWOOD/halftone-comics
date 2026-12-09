@@ -21,6 +21,8 @@ interface Props {
   hero: string;
   /** Your hero is on: your first press anywhere on the page does it. Until then it is dormant. */
   suited: boolean;
+  /** Whether the "tap to suit up" pill may show (not over the walkthrough). */
+  hint?: boolean;
 }
 
 /** How other people's heroes look, from what they last told the room. */
@@ -148,7 +150,7 @@ const LOCKED: AimKind[] = ["press", "toggle", "link", "blocked"];
  * screen. Suited, your hero locks on to what it is over and hits what you
  * press; heroes that come close square up, and touching ones scrap.
  */
-export function HeroLayer({ getStage, session, hero, suited }: Props) {
+export function HeroLayer({ getStage, session, hero, suited, hint = true }: Props) {
   const { room, peers } = usePresence();
   const root = useRef<HTMLDivElement>(null);
   const mine = useRef<HTMLDivElement>(null);
@@ -928,7 +930,7 @@ export function HeroLayer({ getStage, session, hero, suited }: Props) {
           </span>
         )}
       </div>
-      {coarse && !suited && (
+      {coarse && !suited && hint && (
         <div className="hero-hint-pill">
           <SuperCursor hero={hero} size={22} badge />
           <span>Tap to suit up</span>
