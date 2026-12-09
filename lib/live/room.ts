@@ -169,7 +169,9 @@ export class Room {
         if (!peer) return this.ask();
         const now = performance.now();
         peer.heard = now;
-        peer.view = String(payload.v ?? "");
+        const view = String(payload.v ?? "");
+        if (view !== peer.view) peer.track.reset();
+        peer.view = view;
         peer.track.push(payload.x, payload.y, now);
       })
       .on("broadcast", { event: "act" }, ({ payload }) => {

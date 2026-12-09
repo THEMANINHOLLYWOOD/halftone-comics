@@ -29,6 +29,11 @@ export class Track {
     return { x: last.x, y: last.y };
   }
 
+  /** Start over (they moved to another view: never glide across from where they were). */
+  reset() {
+    this.samples = [];
+  }
+
   stale(now: number): boolean {
     const last = this.samples[this.samples.length - 1];
     return !last || now - last.t > STALE_MS;

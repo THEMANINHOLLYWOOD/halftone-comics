@@ -189,6 +189,10 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
     vy: 0,
     lastMove: 0,
     world: null as null | { view: string; x: number; y: number },
+    /** The panel of your own the pointer is over ("" on the stage). */
+    solo: "",
+    /** Where the pointer was when the hero sat down beside a field to type. */
+    dockFrom: null as null | { x: number; y: number },
     down: false,
     base: "rest" as CursorState,
     aim: NO_AIM,
@@ -300,6 +304,16 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
       s.x = event.clientX;
       s.y = event.clientY;
       paint();
+      // Over a panel of your own (making a comic, the gallery, the board): others see you there, not a cursor
+      // wandering over their comic.
+      const solo = (event.target as Element | null)?.closest?.("[data-solo]")?.getAttribute("data-solo");
+      if (solo) {
+        s.world = null;
+        if (s.solo !== solo) latest.current.room?.move(`solo:${solo}`, 0, 0);
+        s.solo = solo;
+        return;
+      }
+      s.solo = "";
       s.world = getStage()?.unproject(s.x, s.y) ?? null;
       if (s.world) latest.current.room?.move(s.world.view, s.world.x, s.world.y);
     };
@@ -314,6 +328,7 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
     };
     const undock = () => {
       s.dock = null;
+      s.dockFrom = null;
       const el = mine.current;
       if (el) {
         el.style.transition = "transform 150ms ease-out";
@@ -329,8 +344,8 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
     const look = (aim: Aim) => {
       if (sameAim(aim, s.aim)) return;
       s.aim = aim;
-      if (aim.kind === "field" && !touchFirst) dockAt(aim.el!);
-      else if (s.dock) undock();
+      // The hero sits beside a field only while you type in it (see key); pointing at one leaves it be.
+      if (aim.kind !== "field" && s.dock) undock();
       const r = aim.el?.getBoundingClientRect();
       const huge = !!r && r.width * r.height > window.innerWidth * window.innerHeight * 0.4;
       if (LOCKED.includes(aim.kind) && !huge) {
@@ -481,6 +496,8 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
     const move = (event: PointerEvent) => {
       if (event.pointerType === "touch" && !s.down) return;
       setShown(true);
+      // Typing, the hero sat down beside the field; move the pointer and it follows you again at once.
+      if (s.dock && s.dockFrom && Math.hypot(event.clientX - s.dockFrom.x, event.clientY - s.dockFrom.y) > 6) undock();
       place(event);
       const aim = aimAt(event.target as Element | null, event.clientX, event.clientY, getStage()?.sheetRect() ?? null);
       setTyping(aim.kind === "field");
@@ -541,9 +558,21 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
     };
     const leave = () => {
       if (!touchFirst) setShown(false);
+      // Off the page: others stop seeing your hero now, not five seconds on.
+      if (s.solo !== "away") latest.current.room?.move("solo:away", 0, 0);
+      s.solo = "away";
+      s.world = null;
     };
     const key = () => {
-      if (s.dock) replay(mine.current, "hero-typing", 160);
+      const field = document.activeElement;
+      const typingIn = !!field && field.matches('input:not([type="file"]):not([type="range"]):not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"]');
+      if (typingIn && !touchFirst && s.x >= 0) {
+        if (!s.dock) {
+          dockAt(field);
+          s.dockFrom = { x: s.x, y: s.y };
+        }
+        replay(mine.current, "hero-typing", 160);
+      } else if (s.dock && !typingIn) undock();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerdown", down);
@@ -854,7 +883,8 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
     lastGuise.current = myGuise;
   }, [myGuise, hero, suited]);
   // Before the suit, the dormant arrow steps aside for the text caret; once suited it docks beside the field.
-  const visible = shown && (suited || !coarse) && !(typing && (!suited || coarse));
+  // Over a text field the caret is the cursor; typing, the hero sits beside the field.
+  const visible = shown && (suited || !coarse) && (docked || !typing);
 
   return (
     <div ref={root} className="pointer-events-none fixed inset-0 z-[60] overflow-hidden" aria-hidden>

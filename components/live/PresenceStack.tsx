@@ -35,6 +35,14 @@ interface Props {
   onAnswer(ok: boolean): void;
 }
 
+/** What someone is doing in a panel of their own, where no cursor of theirs shows. */
+const SOLO_WORDS: Record<string, string> = {
+  make: "Making a comic",
+  gallery: "Looking through the comics",
+  board: "On a comic's board",
+  chat: "Working with Claude",
+};
+
 /**
  * Who is here, at the top of the page: the others' faces, then yours. The
  * others open a list: see what each is looking at, go there, or link screens
@@ -137,7 +145,7 @@ export function PresenceStack({ hero, name, earned, party, asked, invite, descri
             {peers.map((peer) => {
               const h = heroBy(peer.hero);
               const together = !!party && peer.party === party;
-              const where = describe(peer.at);
+              const where = (peer.view.startsWith("solo:") && SOLO_WORDS[peer.view.slice(5)]) || describe(peer.at);
               return (
                 <li key={peer.session} className="flex items-center gap-2 py-1">
                   <span className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white ring-1 ${together ? "ring-accent" : "ring-line"}`}>

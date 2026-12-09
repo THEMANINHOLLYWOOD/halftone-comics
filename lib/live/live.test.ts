@@ -85,3 +85,12 @@ test("a tug over a page has one winner, the same on both screens", () => {
   expect(tugRoll("s-b", "s-a", 2)).toBe(r);
   expect(tugRoll("s-a", "s-b", 3)).not.toBe(r);
 });
+
+test("a reset track forgets where it was, so a new view never glides from the old one", () => {
+  const t = new Track();
+  t.push(0, 0, 0);
+  t.push(10, 10, 100);
+  t.reset();
+  t.push(50, 50, 200);
+  expect(t.at(400)).toEqual({ x: 50, y: 50 });
+});

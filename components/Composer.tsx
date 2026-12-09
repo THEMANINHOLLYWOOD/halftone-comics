@@ -364,6 +364,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
       <div
         aria-hidden={!open}
         inert={!open}
+        data-solo="make"
         className={`fixed inset-0 z-40 transition-opacity duration-200 ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       >
         <div className="absolute inset-0 bg-ink/25 backdrop-blur-[3px]" onClick={onClose} />

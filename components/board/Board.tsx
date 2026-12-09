@@ -460,6 +460,7 @@ export function Board({ comic, admin, copying, pageId, onClose, onChanged, onCop
   return (
     <div
       ref={root}
+      data-solo="board"
       role="dialog"
       aria-modal="true"
       aria-label={`Board: ${comic.title}`}

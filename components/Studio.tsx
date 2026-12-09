@@ -1172,7 +1172,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} hint={!touring} />}
 
       {indexOpen && !reading && (
-        <div className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-stage px-4 pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.5rem)] pb-16 sm:px-7">
+        <div data-solo="gallery" className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-stage px-4 pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.5rem)] pb-16 sm:px-7">
           <ul className="mx-auto grid max-w-6xl grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(132px,1fr))] sm:gap-x-4 sm:gap-y-6">
             {visible.map((member) => {
               const cover = member.pages.find((p) => p.kind === "cover") ?? member.pages[0];
