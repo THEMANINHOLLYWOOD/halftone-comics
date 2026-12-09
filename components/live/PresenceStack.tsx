@@ -91,6 +91,7 @@ export function PresenceStack({ hero, name, earned, party, asked, invite, descri
         <button
           type="button"
           onClick={() => toggle("people")}
+          data-people
           aria-expanded={open === "people"}
           aria-label={`${peers.length} ${peers.length === 1 ? "other person" : "other people"} here. See who, or link screens`}
           title={`${peers.length + 1} here`}
@@ -114,6 +115,7 @@ export function PresenceStack({ hero, name, earned, party, asked, invite, descri
       <button
         type="button"
         onClick={() => toggle("you")}
+        data-you
         aria-expanded={open === "you"}
         aria-label={`You are ${name || you.name}. Change your name or cursor`}
         title={`You are ${name || you.name}`}

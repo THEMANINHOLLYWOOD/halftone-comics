@@ -21,7 +21,9 @@ import {
   type Board,
   type Slot,
 } from "@/lib/compose";
-import { DEFAULT_ERA, ERAS, getEra } from "@/lib/eras";
+import { DEFAULT_ERA, getEra } from "@/lib/eras";
+import { findAnyStyle } from "@/lib/use-styles";
+import { StylePicker } from "./StylePicker";
 import { markMade, rememberKey } from "@/lib/local";
 import { newPairId } from "@/lib/pair";
 import { useSession } from "@/lib/session";
@@ -315,7 +317,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
     window.addEventListener("pointercancel", up);
   };
 
-  const chosen = getEra(era);
+  const chosen = findAnyStyle(era) ?? getEra(era);
   const armed = held ?? drag?.key ?? null;
   const count = board.pages.length;
 
@@ -530,25 +532,10 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
             </div>
 
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] sm:gap-6">
-              <div className="min-w-0">
-                <span className={quiet}>Style · {chosen.years}</span>
-                <div className="-mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-                  {ERAS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      aria-pressed={option.id === era}
-                      onClick={() => setEra(option.id)}
-                      className={`flex h-10 shrink-0 items-center gap-2 rounded-full border px-3 text-[13px] transition-colors ${option.id === era ? "border-ink bg-white" : "border-line hover:border-mute"}`}
-                    >
-                      <span className="flex -space-x-1" aria-hidden>
-                        {option.swatch.map((colour) => (
-                          <span key={colour} className="h-3 w-3 rounded-full border border-paper" style={{ background: colour }} />
-                        ))}
-                      </span>
-                      {option.name}
-                    </button>
-                  ))}
+              <div className="min-w-0 sm:col-span-2">
+                <span className={quiet}>Style · {chosen.name}</span>
+                <div className="mt-2">
+                  <StylePicker value={era} onChange={setEra} />
                 </div>
                 <p className="mt-2 text-[12.5px] leading-relaxed text-mute max-sm:hidden">{chosen.blurb}</p>
               </div>

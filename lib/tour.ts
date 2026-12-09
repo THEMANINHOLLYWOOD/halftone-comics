@@ -5,7 +5,7 @@ type Store = Pick<Storage, "getItem" | "setItem">;
 
 const KEY = "comics-tour-seen";
 /** Bump to show a changed walkthrough to everyone once more. */
-export const TOUR_VERSION = "1";
+export const TOUR_VERSION = "2";
 
 function local(): Store | null {
   try {

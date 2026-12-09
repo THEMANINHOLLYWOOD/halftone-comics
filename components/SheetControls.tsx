@@ -3,7 +3,7 @@
 import type { Ref } from "react";
 import { madeBy } from "@/lib/artists";
 import { pageLabel } from "@/lib/client";
-import { getEra } from "@/lib/eras";
+import { styleOf } from "@/lib/style-shape";
 import { formatUsd, pageCost } from "@/lib/prices";
 import type { Comic, ComicPage } from "@/lib/types";
 import { BuildLine } from "./live/BuildLine";
@@ -54,7 +54,7 @@ const icon =
 
 export function SheetControls({ ref, ...props }: Props) {
   const { comic, page, reading, notice } = props;
-  const era = getEra(comic.era);
+  const era = styleOf(comic);
   const busy = comic.status === "generating";
   // Who drew what is showing: the page's own model once drawn, else the comic's.
   const by = madeBy(page?.artist ?? comic.artist);

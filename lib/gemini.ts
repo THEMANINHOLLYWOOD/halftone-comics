@@ -233,10 +233,12 @@ export async function askJson(options: {
   timeoutMs: number;
   search?: boolean;
   meter?: Meter;
+  /** The models to try, in order (default: lightest first). */
+  models?: string[];
 }): Promise<Record<string, unknown>> {
   const until = Date.now() + options.timeoutMs;
   let lastError: unknown = new TimeoutError("No time to ask.");
-  for (const model of [...MODELS.text].reverse()) {
+  for (const model of options.models?.length ? options.models : [...MODELS.text].reverse()) {
     const left = until - Date.now();
     if (left < 1500) break;
     try {

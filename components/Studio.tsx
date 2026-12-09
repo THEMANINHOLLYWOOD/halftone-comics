@@ -14,7 +14,7 @@ import {
   type SheetWidth,
 } from "@/lib/client";
 import { madeBy } from "@/lib/artists";
-import { getEra } from "@/lib/eras";
+import { styleOf } from "@/lib/style-shape";
 import { isMade, isOpened, keyFor, markOpened } from "@/lib/local";
 import { STORAGE_PAUSED } from "@/lib/outage";
 import { fightOutcome, heroBy, randomHero, tugRoll, type HeroId } from "@/lib/live/heroes";
@@ -44,6 +44,8 @@ import { Feed } from "./Feed";
 import { NewsSlip } from "./NewsSlip";
 import { Board } from "./board/Board";
 import { EditPanel } from "./EditPanel";
+import { Agent, type AgentHandle } from "./agent/Agent";
+import type { GoTo } from "@/lib/agent";
 import { RedrawVeil } from "./RedrawVeil";
 import { IconBack, IconClose, IconGrid, IconPlus } from "./icons";
 import { LetterLayer } from "./LetterLayer";
@@ -174,6 +176,12 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   /** The editor is open on the current page; marks drawn on the page point at what to change. */
   const [editing, setEditing] = useState(false);
   const [marks, setMarks] = useState<Mark[]>([]);
+  /** The studio chat: docked open on a computer from the start, folded away on a phone until asked for. */
+  const [agentOpen, setAgentOpen] = useState(false);
+  /** While editing, the full editor (words, panels, layers) instead of the chat. */
+  const [details, setDetails] = useState(false);
+  const agent = useRef<AgentHandle>(null);
+  const [agentSettled, setAgentSettled] = useState(false);
   /** The board: the whole comic as connected cards, over everything. */
   const [boardOpen, setBoardOpen] = useState(false);
   const { admin } = useSession();
@@ -279,7 +287,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     setMarkedPage(pageKey);
     setMarks([]);
   }
-  const dock = editOpen && wide ? DOCK_WIDTH : 0;
+  // Editing always talks through the chat, unless the full editor was asked for.
+  const chatShown = agentOpen || (editOpen && !details);
+  const dock = wide && (chatShown || editOpen) ? DOCK_WIDTH : 0;
 
   const onIndex = useCallback(
     (i: number, f: 0 | 1) => {
@@ -693,6 +703,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 
   const stopEditing = () => {
     setEditing(false);
+    setDetails(false);
     setBoardOpen(false);
     setMarks([]);
   };
@@ -888,7 +899,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           break;
         case "n":
           event.preventDefault();
-          composer.current?.open();
+          agent.current?.focus();
           break;
         case "g":
           setIndexOpen((value) => !value);
@@ -907,8 +918,85 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const saveHref = comic && page?.status === "ready" ? downloadUrl(comic, page) : undefined;
   const film = comic ? filmUrl(comic) : null;
   // The editor rises over the controls on a narrow screen, and sits beside them on a wide one.
-  const sheetUp = editOpen && !wide;
+  const sheetUp = !wide && (editOpen || agentOpen);
   const viewDetail = page?.status === "ready" ? (page.caption ?? "") : "";
+  // Once, after the first paint: on a computer the chat starts open beside the page.
+  if (mounted && !agentSettled) {
+    setAgentSettled(true);
+    if (wide) setAgentOpen(true);
+  }
+
+  /** Comics the chat started: on the shelf, the first one open, everyone told. */
+  const chatStarted = (first: Comic, also: Comic[]) => {
+    for (const each of [first, ...also]) earnHero(each.id);
+    for (const each of also) changed(each);
+    changed(first);
+    setIndexOpen(false);
+    stopEditing();
+    open(first);
+    if (!wide) setAgentOpen(false);
+    setNotice(also.length ? `${also.length + 1} comics are being made at once. They are on the shelf as they draw.` : "Your comic is being made. Watch it draw, page by page.");
+    window.setTimeout(() => window.dispatchEvent(new Event("hero-new")), 500);
+  };
+
+  /** Where the chat asked to go. */
+  const goFromChat = (to: GoTo, id?: string) => {
+    switch (to) {
+      case "gallery":
+        stopEditing();
+        if (reading) close();
+        setIndexOpen(true);
+        break;
+      case "shelf":
+        stopEditing();
+        setIndexOpen(false);
+        if (reading) close();
+        break;
+      case "people":
+        ((document.querySelector("[data-people]") ?? document.querySelector("[data-you]")) as HTMLElement | null)?.click();
+        break;
+      case "tour":
+        setTouring(true);
+        break;
+      case "details":
+        if (!editOpen) startEditing();
+        setDetails(true);
+        break;
+      case "maker":
+        composer.current?.open();
+        break;
+      case "next":
+      case "prev":
+        if (editOpen) stepPage(to === "next" ? 1 : -1);
+        else step(to === "next" ? 1 : -1);
+        break;
+      case "comic": {
+        const target = comics?.find((c) => c.id === id);
+        if (!target) break;
+        stopEditing();
+        setIndexOpen(false);
+        if (target.pages.some((p) => p.kind === "page")) open(target);
+        else {
+          if (reading) close();
+          setSelectedId(target.id);
+          setShelfFace(0);
+        }
+        if (!wide) setAgentOpen(false);
+        break;
+      }
+      case "read":
+        if (comic && readable && !reading) open(comic);
+        if (!wide) setAgentOpen(false);
+        break;
+      case "edit":
+        setIndexOpen(false);
+        if (canEdit) startEditing();
+        break;
+      case "share":
+        share();
+        break;
+    }
+  };
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-stage">
@@ -991,7 +1079,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           )}
           <button
             type="button"
-            onClick={() => composer.current?.open()}
+            onClick={() => agent.current?.focus()}
             aria-label="Make a comic"
             title="Make a comic"
             className="glass-cta grid h-11 w-11 place-items-center rounded-full transition-transform hover:scale-105 active:scale-95"
@@ -1020,7 +1108,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       {comics !== null && visible.length === 0 && !reading && (
         <button
           type="button"
-          onClick={() => composer.current?.open()}
+          onClick={() => agent.current?.focus()}
           className="absolute inset-0 grid place-items-center px-8 text-center"
         >
           <span>
@@ -1117,7 +1205,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         />
       )}
 
-      {editOpen && comic && (
+      {editOpen && details && comic && (
         <EditPanel
           ref={panelRef}
           comic={comic}
@@ -1132,7 +1220,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           canNext={canStepPage(1)}
           onPrev={() => stepPage(-1)}
           onNext={() => stepPage(1)}
-          onClose={stopEditing}
+          onClose={() => setDetails(false)}
           onChanged={changed}
           onRemoveComic={() => {
             stopEditing();
@@ -1142,6 +1230,40 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           mine={mine}
           onCopied={copied}
           onBoard={() => setBoardOpen(true)}
+        />
+      )}
+      {mounted && !(editOpen && details) && (
+        <Agent
+          ref={agent}
+          panelRef={editOpen || agentOpen ? panelRef : undefined}
+          info={info}
+          open={chatShown}
+          docked={wide}
+          name={identity.name || undefined}
+          where={editOpen ? "editing" : indexOpen ? "gallery" : reading ? "reading" : "shelf"}
+          comic={indexOpen ? undefined : (comic ?? undefined)}
+          page={page}
+          pageLabel={comic && page ? pageLabel(comic, page) : undefined}
+          editable={canEdit}
+          copying={copying}
+          marks={marks}
+          people={peers.map((p) => p.name).filter(Boolean)}
+          comics={visible}
+          canPrev={canStepPage(-1)}
+          canNext={canStepPage(1)}
+          onPrev={() => stepPage(-1)}
+          onNext={() => stepPage(1)}
+          onOpen={() => setAgentOpen(true)}
+          onClose={() => {
+            setAgentOpen(false);
+            if (editOpen) stopEditing();
+          }}
+          onStopEditing={stopEditing}
+          onStarted={chatStarted}
+          onChanged={changed}
+          onCopied={copied}
+          onClearMarks={() => setMarks([])}
+          onGo={goFromChat}
         />
       )}
       {editOpen && boardOpen && comic && (
@@ -1201,7 +1323,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
                     </span>
                     <span className="mt-2 block truncate text-[12.5px] font-medium">{member.title}</span>
                     <span className="block font-mono text-[10px] text-mute">
-                      {getEra(member.era).name}
+                      {styleOf(member).name}
                       {madeBy(member.artist) && ` · ${madeBy(member.artist)!.label}`}
                     </span>
                   </button>

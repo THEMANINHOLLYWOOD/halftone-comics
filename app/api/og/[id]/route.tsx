@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { BRAND } from "@/lib/brand";
-import { getEra } from "@/lib/eras";
+import { styleOf } from "@/lib/style-shape";
 import { getComic } from "@/lib/library";
 import { COMIC_ID } from "@/lib/share";
 import { readBytes } from "@/lib/storage";
@@ -68,7 +68,7 @@ export async function GET(request: Request, { params }: Context) {
         ) : null}
         <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
           <div style={{ display: "flex", fontSize: 22, letterSpacing: 6, color: "#6a6a65", textTransform: "uppercase" }}>
-            {getEra(comic.era).name} · No. {comic.issue ?? 1}
+            {styleOf(comic).name} · No. {comic.issue ?? 1}
           </div>
           <div style={{ display: "flex", fontFamily: "Anton", fontSize: 104, lineHeight: 0.95, color: "#141414", marginTop: 14, textTransform: "uppercase" }}>
             {title}

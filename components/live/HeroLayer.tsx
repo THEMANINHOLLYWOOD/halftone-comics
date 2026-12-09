@@ -577,7 +577,8 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerdown", down);
     window.addEventListener("pointerup", up);
-    window.addEventListener("keydown", key);
+    // Capture: panels stop typing from reaching the stage, but the hero should still see it.
+    window.addEventListener("keydown", key, true);
     document.addEventListener("pointerleave", leave);
 
     // The page says when a power fires on the comic or the suit goes on; the hero acts it out.
@@ -623,7 +624,7 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerdown", down);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, true);
       document.removeEventListener("pointerleave", leave);
     };
   }, [getStage, addFx, override]);

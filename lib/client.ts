@@ -1,7 +1,7 @@
 // Browser-side helpers: sheet URLs, how comics map onto the stage, and calls
 // to the studio's API (with the passcode attached when one is set).
 
-import { getEra } from "./eras";
+import { styleOf } from "./style-shape";
 import { comicOf, keyFor } from "./local";
 import { pageNumber } from "./pages";
 import type { StageFace, StageSheet } from "./stage/types";
@@ -41,7 +41,7 @@ function face(comic: Comic, page: ComicPage, width: SheetWidth): StageFace {
 }
 
 function typesetBack(comic: Comic, subtitle?: string): StageFace {
-  const era = getEra(comic.era);
+  const era = styleOf(comic);
   const line =
     subtitle ?? `${era.name} · No. ${comic.issue ?? 1}`;
   return { state: "blank", title: comic.title, subtitle: line };

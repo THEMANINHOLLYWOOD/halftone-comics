@@ -1,5 +1,7 @@
 // Shared between the server pipeline and the client studio.
 
+import type { Era } from "./eras";
+
 export type PageKind = "cover" | "page" | "back";
 export type PageStatus = "pending" | "ready" | "failed";
 
@@ -133,6 +135,8 @@ export interface Comic {
   issue?: number;
   tagline?: string;
   era: string;
+  /** A style someone made (its id is in `era`), carried whole so the comic draws the same if the style changes. */
+  style?: Era;
   collection: "new" | "classic";
   /** Classics keep the order they had on the old site. */
   order?: number;
@@ -189,6 +193,8 @@ export interface GenerateRequest {
   /** A title the maker typed; used exactly as written. */
   title?: string;
   era: string;
+  /** Filled in by the server for a style someone made; never taken from a request body. */
+  style?: Era;
   /** 0 means "let the story decide". */
   pages: number;
   /** Image model id, see lib/artists.ts. */

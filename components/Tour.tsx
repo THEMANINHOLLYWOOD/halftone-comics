@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { IconEdit, IconFilm, IconPlus, IconShare } from "./icons";
+import { IconEdit, IconFilm, IconShare } from "./icons";
 
 interface Props {
   /** Real pages from the shelf, to show the walkthrough with (w640 urls). */
@@ -29,8 +29,8 @@ export function Tour({ pictures, onDone }: Props) {
 
   const scenes: { title: string; line: string; art: ReactNode }[] = [
     {
-      title: "Make a comic",
-      line: "Type an idea or add a photo. OpenAI and Google Gemini both draw it.",
+      title: "Just ask",
+      line: "One chat does everything. Type an idea, add a photo, video or script, or tap a suggestion.",
       art: <SceneMake />,
     },
     {
@@ -44,14 +44,14 @@ export function Tour({ pictures, onDone }: Props) {
       art: <SceneSwipe pic={pic} />,
     },
     {
-      title: "Compare the two",
-      line: "Wipe between the OpenAI and Gemini versions, then mix your favorite pages.",
-      art: <SceneCompare pic={pic} />,
+      title: "Circle and say",
+      line: "Tap Edit, circle anything on the page, and tell the chat what to change.",
+      art: <SceneEdit pic={pic} />,
     },
     {
-      title: "Edit anything",
-      line: "Redraw a page, change the words, or add more pages.",
-      art: <SceneEdit pic={pic} />,
+      title: "Your own style",
+      line: "Pick a bold style, or describe your own. Everyone can wear the styles people make.",
+      art: <SceneStyle />,
     },
     {
       title: "Everyone, live",
@@ -165,29 +165,59 @@ function Art({ src, className = "", style }: { src?: string; className?: string;
 
 function SceneMake() {
   return (
-    <Phone>
-      <span className="tour-press absolute top-4 right-4 grid h-9 w-9 place-items-center rounded-full bg-ink text-paper">
-        <IconPlus size={16} />
-      </span>
-      <div className="tour-rise absolute inset-x-3 bottom-3 rounded-3xl bg-white p-4 shadow-[0_20px_40px_-24px_rgb(0_0_0/0.5)] ring-1 ring-line" style={delay(0.5)}>
-        <p className="font-mono text-[9px] tracking-[0.16em] text-mute uppercase">Your idea</p>
-        <p className="mt-1.5 rounded-xl border border-line px-3 py-2.5 text-[13px] text-ink">
-          <span className="tour-type inline-block max-w-full overflow-hidden align-bottom whitespace-nowrap" style={delay(1)}>
-            Andy takes an Uber
-          </span>
-          <span className="tour-caret ml-px inline-block h-3.5 w-px bg-ink align-[-2px]" />
-        </p>
-        <p className="mt-3 font-mono text-[9px] tracking-[0.16em] text-mute uppercase">Drawn by</p>
-        <div className="mt-1.5 flex gap-1.5">
-          {["OpenAI", "Gemini"].map((name, i) => (
-            <span key={name} className="tour-chip flex h-8 flex-1 items-center justify-center rounded-full text-[12px]" style={delay(2.1 + i * 0.35)}>
-              ✓ {name}
-            </span>
-          ))}
-        </div>
-        <span className="tour-go mt-3 flex h-10 items-center justify-center rounded-full bg-ink text-[13px] font-medium text-paper" style={delay(3.2)}>
-          Make my comic
+    <Phone className="flex flex-col justify-end gap-2 p-3">
+      <p className="tour-rise ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-ink px-3 py-2 text-[12px] leading-snug text-paper" style={delay(0.3)}>
+        Make 3 comics: one Prestige, one Golden Age, different stories
+      </p>
+      <p className="tour-rise max-w-[88%] rounded-2xl rounded-tl-md bg-stage px-3 py-2 text-[12px] leading-snug text-ink" style={delay(1.2)}>
+        Three comics, three stories. Change anything, then press Make.
+      </p>
+      {["Prestige", "Golden Age", "Noir"].map((name, i) => (
+        <span key={name} className="tour-pop flex h-8 items-center gap-2 rounded-xl bg-white px-2.5 text-[11.5px] ring-1 ring-line" style={delay(1.7 + i * 0.3)}>
+          <span className="h-3 w-3 rounded-full" style={{ background: ["#1f2a44", "#e8b923", "#0b0b0b"][i] }} />
+          New comic · {name}
         </span>
+      ))}
+      <span className="tour-go flex h-9 items-center justify-center rounded-full bg-ink text-[12.5px] font-medium text-paper" style={delay(2.9)}>
+        Make all 3
+      </span>
+      <div className="flex gap-1">
+        {["Make it longer", "New style", "Show me around"].map((chip, i) => (
+          <span key={chip} className="tour-chip flex h-7 flex-1 items-center justify-center rounded-full text-[9.5px] whitespace-nowrap" style={delay(3.3 + i * 0.15)}>
+            {chip}
+          </span>
+        ))}
+      </div>
+    </Phone>
+  );
+}
+
+function SceneStyle() {
+  const tiles: [string, string, string, string][] = [
+    ["Noir", "#0b0b0b", "#f4f1ea", "#c4161c"],
+    ["Pop Art", "#ffd400", "#e4002b", "#0057b8"],
+    ["Neon", "#ff2bd6", "#00e5ff", "#120a2a"],
+    ["Woodcut", "#1a1410", "#b23a1e", "#e9dcc0"],
+  ];
+  return (
+    <Phone className="flex flex-col justify-center gap-2 p-3">
+      <span className="tour-press flex h-14 flex-col justify-center rounded-xl border-2 border-dashed border-ink/50 bg-white px-3 text-[12px] font-semibold uppercase" style={delay(0.2)}>
+        + Make your own
+      </span>
+      <p className="tour-rise rounded-xl bg-white px-3 py-2 text-[11.5px] text-ink ring-1 ring-line" style={delay(0.8)}>
+        <span className="tour-type inline-block max-w-full overflow-hidden align-bottom whitespace-nowrap" style={delay(1)}>
+          Crayon on brown paper bags
+        </span>
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <span className="tour-pop flex h-14 items-end rounded-xl p-1.5 ring-[3px] ring-ink" style={{ ...delay(2.3), background: "linear-gradient(135deg,#c98b4a 0 40%,#e94f37 40% 70%,#f6d860 70%)" }}>
+          <span className="rounded bg-white/90 px-1.5 text-[9.5px] font-semibold uppercase">Crayon · by you</span>
+        </span>
+        {tiles.map(([name, a, b, c], i) => (
+          <span key={name} className="tour-fill flex h-14 items-end rounded-xl p-1.5" style={{ ...delay(0.3 + i * 0.2), background: `linear-gradient(135deg,${a} 0 40%,${b} 40% 70%,${c} 70%)` }}>
+            <span className="rounded bg-white/90 px-1.5 text-[9.5px] font-semibold uppercase">{name}</span>
+          </span>
+        ))}
       </div>
     </Phone>
   );
@@ -237,37 +267,21 @@ function SceneSwipe({ pic }: { pic: (i: number) => string | undefined }) {
   );
 }
 
-function SceneCompare({ pic }: { pic: (i: number) => string | undefined }) {
-  return (
-    <Phone className="flex flex-col items-center justify-center gap-3 px-3">
-      <div className="relative aspect-[2/3] w-[84%] overflow-hidden rounded-[3px] shadow-[0_10px_24px_-14px_rgb(0_0_0/0.5)]">
-        <Art src={pic(1)} className="absolute inset-0 h-full w-full" />
-        <span className="tour-wipe absolute inset-0">
-          <Art src={pic(4)} className="absolute inset-0 h-full w-full" />
-        </span>
-        <span className="tour-wipe-line absolute inset-y-0 -ml-px w-0.5 bg-paper shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" />
-      </div>
-      <div className="flex w-full gap-1.5">
-        <span className="flex h-8 flex-1 items-center justify-center rounded-full bg-ink text-[12px] text-paper">OpenAI</span>
-        <span className="glass flex h-8 flex-1 items-center justify-center rounded-full text-[12px]">Gemini</span>
-      </div>
-    </Phone>
-  );
-}
-
 function SceneEdit({ pic }: { pic: (i: number) => string | undefined }) {
   return (
     <Phone className="flex flex-col items-center justify-center gap-3 px-3">
       <div className="relative aspect-[2/3] w-[84%] overflow-hidden rounded-[3px] shadow-[0_10px_24px_-14px_rgb(0_0_0/0.5)]">
         <Art src={pic(3)} className="absolute inset-0 h-full w-full" />
-        <span className="tour-box absolute top-[8%] left-[8%] h-[38%] w-[84%] rounded-md border-2 border-dashed border-white shadow-[0_0_0_1px_rgb(0_0_0/0.35)]" style={delay(0.9)} />
+        <span className="tour-box absolute top-[8%] left-[8%] h-[38%] w-[84%] rounded-[50%] border-[3px] border-solid border-accent" style={delay(0.9)} />
         <span className="tour-redraw absolute top-[8%] left-[8%] h-[38%] w-[84%] overflow-hidden rounded-md" style={delay(2)}>
           <Art src={pic(5)} className="h-full w-full" />
         </span>
       </div>
-      <span className="tour-press flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-medium text-paper" style={delay(0.3)}>
-        <IconEdit size={15} />
-        Edit
+      <span className="tour-press flex h-9 w-[84%] items-center gap-1.5 rounded-full bg-white px-3 text-[11.5px] text-ink ring-1 ring-line" style={delay(0.3)}>
+        <IconEdit size={14} />
+        <span className="tour-type inline-block max-w-full overflow-hidden whitespace-nowrap" style={delay(1.2)}>
+          Make the sky stormy here
+        </span>
       </span>
     </Phone>
   );

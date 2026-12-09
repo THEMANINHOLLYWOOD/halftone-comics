@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { madeBy } from "@/lib/artists";
 import { pageLabel } from "@/lib/client";
-import { getEra } from "@/lib/eras";
+import { styleOf } from "@/lib/style-shape";
 import { filmUrl } from "@/lib/film";
 import type { Comic, ComicPage } from "@/lib/types";
 import { BuildLine } from "./live/BuildLine";
@@ -265,7 +265,7 @@ function MoreSheet({
           <div className="min-w-0 flex-1">
             <p className="font-display text-[19px] leading-[1.1] tracking-wide text-balance uppercase">{comic.title}</p>
             <p className={`${quiet} mt-1 text-[9.5px] text-mute`}>
-              {getEra(comic.era).name} · No. {comic.issue ?? 1} · {pageLabel(comic, shown)}
+              {styleOf(comic).name} · No. {comic.issue ?? 1} · {pageLabel(comic, shown)}
               {by ? ` · ${by.label}` : ""}
               {cost ? ` · ${cost.estimated ? "~" : ""}${formatUsd(cost.usd)}` : ""}
             </p>

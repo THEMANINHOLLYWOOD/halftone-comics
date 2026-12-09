@@ -3,6 +3,7 @@
 
 import { DEFAULT_ARTIST, MODEL_ID, publicArtist } from "./artists";
 import { ERAS } from "./eras";
+import { isUserStyleId } from "./style-shape";
 import { cleanPlan } from "./plan";
 import { cleanTitle } from "./prompts";
 import { isUploadRef } from "./storage";
@@ -30,7 +31,7 @@ export function readMaterial(raw: unknown, options: { admin?: boolean } = {}): G
     // A story can be as long as someone cares to write it.
     prompt: typeof body.prompt === "string" ? body.prompt.slice(0, 20_000) : "",
     title: cleanTitle(body.title),
-    era: ERAS.some((era) => era.id === body.era) ? (body.era as string) : ERAS[0].id,
+    era: ERAS.some((era) => era.id === body.era) || isUserStyleId(body.era) ? (body.era as string) : ERAS[0].id,
     pages,
     // Everyone chooses between the two houses; only the admin picks any model.
     artist: options.admin && typeof body.artist === "string" && MODEL_ID.test(body.artist) ? body.artist : (publicArtist(body.artist) ?? DEFAULT_ARTIST),

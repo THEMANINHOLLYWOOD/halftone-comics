@@ -14,7 +14,9 @@
 
 import { randomUUID } from "node:crypto";
 import { privateFolder, workerKey } from "./auth";
-import { getEra } from "./eras";
+import { DEFAULT_ERA, ERAS, getEra, type Era } from "./eras";
+import { isUserStyleId, styleOf } from "./style-shape";
+import { findStyle, wornStyle } from "./styles";
 import { artistRoutes, DEFAULT_ARTIST, fallbackArtist, getArtist, houseOf } from "./artists";
 import { logCost, modelId } from "./costs";
 import { addCost, priceCall } from "./prices";
@@ -93,7 +95,7 @@ interface Job {
   origin: string;
   step: Step;
   /** `single`: older comics made as a cover and back only. `plan`: the maker's layout. */
-  request: { prompt: string; title?: string; era: string; pages: number; artist: string; single?: boolean; plan?: PagePlan[] };
+  request: { prompt: string; title?: string; era: string; style?: Era; pages: number; artist: string; single?: boolean; plan?: PagePlan[] };
   ingest: IngestState;
   refs: ComicRef[];
   /** Set when adding pages to a finished comic: how many story pages it already had. */
@@ -162,8 +164,21 @@ const setProgress = (id: string, line: string) =>
 
 // ---- starting ------------------------------------------------------------
 
+/** The style an id names: one of the studio's, or one someone made (null when that one is gone). */
+export async function resolveStyle(id: string): Promise<{ era: string; style?: Era } | null> {
+  if (isUserStyleId(id)) {
+    const made = await findStyle(id);
+    if (!made) return null;
+    const style: Era = { id: made.id, name: made.name, years: made.years, blurb: made.blurb, swatch: made.swatch, art: made.art, print: made.print, lettering: made.lettering, cover: made.cover, back: made.back };
+    return { era: id, style };
+  }
+  return ERAS.some((e) => e.id === id) ? { era: id } : null;
+}
+
 export async function startComic(request: GenerateRequest, origin: string): Promise<{ comic: Comic; token: string }> {
-  const era = getEra(request.era);
+  // A style someone made is looked up here and carried whole; a gone one falls back to the house style.
+  const chosen = (await resolveStyle(request.era)) ?? { era: isUserStyleId(request.era) ? DEFAULT_ERA : getEra(request.era).id };
+  if (chosen.style) void wornStyle(chosen.era);
   const seed = request.title ?? (request.prompt.trim().split(/\s+/).slice(0, 6).join(" ") || "new comic");
   const id = await uniqueComicId(seed);
   // However little is handed over, it is a book: four pages unless more or fewer were laid out.
@@ -173,7 +188,8 @@ export async function startComic(request: GenerateRequest, origin: string): Prom
     id,
     title: request.title ?? "Untitled",
     issue: await nextIssueNumber(),
-    era: era.id,
+    era: chosen.era,
+    ...(chosen.style ? { style: chosen.style } : {}),
     collection: "new",
     createdAt: new Date().toISOString(),
     status: "generating",
@@ -199,7 +215,7 @@ export async function startComic(request: GenerateRequest, origin: string): Prom
     heartbeat: Date.now(),
     origin,
     step: "ingest",
-    request: { prompt: request.prompt, title: request.title, era: era.id, pages: request.pages, artist: request.artist, plan: request.plan },
+    request: { prompt: request.prompt, title: request.title, era: chosen.era, ...(chosen.style ? { style: chosen.style } : {}), pages: request.pages, artist: request.artist, plan: request.plan },
     ingest: newIngest(request.uploads, request.links),
     refs: [],
   });
@@ -398,6 +414,51 @@ export async function redrawFailed(id: string, origin: string, artist?: string) 
 }
 
 /** True while a run is (or should be) working on this comic. */
+/** Draw every sheet again, same story, in another style. */
+export async function restyleComic(id: string, origin: string, styleId: string) {
+  const chosen = await resolveStyle(styleId);
+  if (!chosen) throw new Error("That style is not around any more. Pick another.");
+  if (chosen.style) void wornStyle(chosen.era);
+  return restartDrawing(
+    id,
+    origin,
+    () => true,
+    undefined,
+    undefined,
+    (c) => {
+      c.era = chosen.era;
+      c.style = chosen.style;
+      if (!chosen.style) delete c.style;
+    },
+  );
+}
+
+/** A brand-new comic from what this one was made from, with a completely different story (and maybe style). */
+export async function againComic(id: string, origin: string, options: { styleId?: string; note?: string } = {}) {
+  const comic = await getComic(id);
+  const job = await readJob(id);
+  const asked = job?.request.prompt?.trim() || comic.prompt || "";
+  const uploads = (job?.ingest.items ?? []).flatMap((item) => (item.type === "upload" ? [item.upload] : []));
+  const links = (job?.ingest.items ?? []).flatMap((item) => (item.type === "link" ? [item.url] : []));
+  const before = comic.script ? `${comic.script.title}: ${comic.script.logline}` : comic.title;
+  const twist = [
+    `Tell a completely different story from the earlier comic (${before}).`,
+    "New plot, new title, new turns and a new ending; keep any real people and places from the material.",
+    options.note?.trim() ? `They also asked: ${options.note.trim().slice(0, 600)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const request: GenerateRequest = {
+    prompt: [asked, twist].filter(Boolean).join("\n\n").slice(0, 20_000),
+    era: options.styleId ?? comic.era,
+    pages: comic.pages.filter((p) => p.kind === "page").length || 4,
+    artist: comic.artist ?? DEFAULT_ARTIST,
+    uploads,
+    links,
+  };
+  return startComic(request, origin);
+}
+
 export async function isActive(id: string): Promise<boolean> {
   const job = await readJob(id);
   return !!job?.token && Date.now() - job.heartbeat < STALE_MS;
@@ -639,7 +700,7 @@ async function placeRefs(id: string, research: Research | undefined, have: Comic
 
 async function stepScript(id: string, job: Job, deadline: number) {
   if (job.extendFrom !== undefined) return stepMorePages(id, job, deadline);
-  const era = getEra(job.request.era);
+  const era = styleOf(job.request);
   const hasVideo = job.ingest.sources.some((s) => s.kind === "media" && s.type === "video");
   const range = pageRange(job.request.pages, job.ingest.seconds, job.request.single);
   await setProgress(id, hasVideo ? "Writing the script from the video…" : "Writing the script…");
@@ -701,7 +762,7 @@ async function stepMorePages(id: string, job: Job, deadline: number) {
   const comic = await getComic(id);
   const script = comic.script;
   if (!script) throw new Error("This comic has no script to add to.");
-  const era = getEra(comic.era);
+  const era = styleOf(comic);
   const hasVideo = job.ingest.sources.some((s) => s.kind === "media" && s.type === "video");
   const range = pageRange(job.request.pages, job.ingest.seconds);
   await setProgress(id, "Writing the next pages…");
@@ -966,7 +1027,7 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
   const script = comic.script;
   const page = comic.pages.find((p) => p.id === pageId);
   if (!script || !page) throw new Error("This comic has no script to draw from.");
-  const era = getEra(comic.era);
+  const era = styleOf(comic);
   const number = pageNumber(comic.pages, pageId);
   const words = page.kind === "page" ? script.pages[number - 1] : undefined;
   if (page.kind === "page" && !words) throw new Error("This page has no script to draw from.");
@@ -1128,7 +1189,7 @@ async function drawShare(id: string, deadline: number): Promise<void> {
       ? [{ label: "COVER — the finished front cover of this comic", data: await toJpeg(bytes, 1024) }]
       : [];
     const research = (await readJob(id))?.research;
-    const poster = { prompt: sharePrompt(comic.script, getEra(comic.era), comic.issue ?? 1, placeNote(research)), refs, deadline, aspect: "landscape" as const };
+    const poster = { prompt: sharePrompt(comic.script, styleOf(comic), comic.issue ?? 1, placeNote(research)), refs, deadline, aspect: "landscape" as const };
     const first = shareArtist(comic, serverKeys());
     const drawn = await drawWith(first, poster).catch(async (error) => {
       // The poster is never worth failing over: the other house paints it if this one cannot.
