@@ -28,6 +28,7 @@ import { useSession } from "@/lib/session";
 import { onShelf } from "@/lib/shelf";
 import { filmUrl } from "@/lib/film";
 import { comicPath, parseComicPath, shareComic } from "@/lib/share";
+import { orderTwins, twinOf } from "@/lib/pair";
 import { dropComic, refreshLibrary, upsertComic, useLibrary } from "@/lib/store";
 import type { Mark } from "@/lib/marks";
 import type { Stage } from "@/lib/stage/engine";
@@ -38,6 +39,7 @@ import { HeroLayer } from "./live/HeroLayer";
 import { PresenceStack } from "./live/PresenceStack";
 import { Composer, type ComposerHandle } from "./Composer";
 import { CostsPanel } from "./CostsPanel";
+import { Compare } from "./Compare";
 import { Feed } from "./Feed";
 import { NewsSlip } from "./NewsSlip";
 import { Board } from "./board/Board";
@@ -197,6 +199,22 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const index = reading ? bookPos.index : shelfIndex;
   const face = reading ? bookPos.face : shelfFace;
   const comic = reading ?? visible[shelfIndex] ?? null;
+  // Two versions of one comic (one by each model) laid over each other, page by page.
+  const [compareAt, setCompareAt] = useState<{ ids: [string, string]; page?: string } | null>(null);
+  const twinFor = (target: Comic) => twinOf(target, visible);
+  const compareWith = (target: Comic, pageId?: string) => {
+    const twin = twinFor(target);
+    if (!twin) return;
+    const [first, second] = orderTwins(target, twin);
+    setCompareAt({ ids: [first.id, second.id], page: pageId });
+  };
+  const comparing = compareAt
+    ? (() => {
+        const first = visible.find((c) => c.id === compareAt.ids[0]);
+        const second = visible.find((c) => c.id === compareAt.ids[1]);
+        return first && second ? { a: first, b: second, page: compareAt.page } : null;
+      })()
+    : null;
   // In a spread both open pages are in view; the reader picks which one the page actions are for.
   const [spreadSide, setSpreadSide] = useState<0 | 1>(1);
   const turned = face === 0 ? index : index + 1;
@@ -1001,6 +1019,22 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           onEdit={(target, at) => openAt(target, at, true)}
           canEdit={canEditComic}
           onBook={(target, at) => openAt(target, at, false)}
+          hasTwin={(target) => !!twinFor(target)}
+          onCompare={(target, at) => compareWith(target, target.pages[at]?.id)}
+        />
+      )}
+      {comparing && (
+        <Compare
+          a={comparing.a}
+          b={comparing.b}
+          startPage={comparing.page}
+          onClose={() => setCompareAt(null)}
+          onMixed={(fresh) => {
+            setCompareAt(null);
+            changed(fresh);
+            open(fresh);
+            setNotice("Your mix is ready, a comic of its own. Both versions are just as they were.");
+          }}
         />
       )}
       {feedShown && notice && (
@@ -1027,6 +1061,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           onShare={share}
           shareGlow={glowId === comic.id}
           onEdit={canEdit ? startEditing : undefined}
+          onCompare={twinFor(comic) ? () => compareWith(comic, page?.id) : undefined}
           editing={editOpen}
           onRetry={canDrawMissing ? () => void drawMissing() : undefined}
           removing={removing}

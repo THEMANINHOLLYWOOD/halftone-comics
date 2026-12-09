@@ -4,9 +4,10 @@ import type { Ref } from "react";
 import { madeBy } from "@/lib/artists";
 import { pageLabel } from "@/lib/client";
 import { getEra } from "@/lib/eras";
+import { formatUsd, pageCost } from "@/lib/prices";
 import type { Comic, ComicPage } from "@/lib/types";
 import { BuildLine } from "./live/BuildLine";
-import { IconEdit, IconFilm, IconFlip, IconNext, IconPrev, IconSave, IconShare, IconView } from "./icons";
+import { IconCompare, IconEdit, IconFilm, IconFlip, IconNext, IconPrev, IconSave, IconShare, IconView } from "./icons";
 
 interface Props {
   ref?: Ref<HTMLElement>;
@@ -30,6 +31,8 @@ interface Props {
   spread?: { left: string; right: string; side: 0 | 1; onSide(side: 0 | 1): void };
   /** Open the editor on this page: redraw it, change its words, add pages. */
   onEdit?: () => void;
+  /** Lay this comic over its twin (the other model's version), page by page. */
+  onCompare?: () => void;
   /** The editor is open (beside the comic): the page actions are in it. */
   editing: boolean;
   /** Some sheets failed: draw them again. */
@@ -92,6 +95,7 @@ export function SheetControls({ ref, ...props }: Props) {
           <p className={`${quiet} mt-0.5 truncate text-mute`}>
             {era.name} · No. {comic.issue ?? 1} · {pageLabel(comic, page)}
             {by && <ModelTag label={by.label} />}
+            <CostTag page={page} />
           </p>
         )}
         {fellBack && by && fellBack.label !== by.label && (
@@ -176,6 +180,11 @@ export function SheetControls({ ref, ...props }: Props) {
               <IconShare />
             </button>
           )}
+          {props.onCompare && !props.editing && (
+            <button type="button" onClick={props.onCompare} aria-label="Compare the two versions" title="Compare the two versions, page by page" className={icon}>
+              <IconCompare />
+            </button>
+          )}
           {props.onEdit && !props.editing && (
             <button
               type="button"
@@ -214,6 +223,21 @@ export function SheetControls({ ref, ...props }: Props) {
         ))}
       </nav>
     </footer>
+  );
+}
+
+/** What drawing a page cost, small and quiet: "$0.07" (with a "~" where it is only an estimate). */
+export function CostTag({ page, className = "" }: { page: ComicPage | undefined; className?: string }) {
+  const cost = page ? pageCost(page) : null;
+  if (!cost) return null;
+  return (
+    <span
+      className={`ml-1.5 inline-flex h-4 items-center align-[1px] text-[9.5px] tracking-[0.08em] text-mute tabular-nums ${className}`}
+      title={cost.estimated ? "About what drawing this page cost (an estimate from list prices)" : "What drawing this page cost (from list prices)"}
+    >
+      {cost.estimated ? "~" : ""}
+      {formatUsd(cost.usd)}
+    </span>
   );
 }
 

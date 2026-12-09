@@ -17,6 +17,7 @@ import { privateFolder, workerKey } from "./auth";
 import { getEra } from "./eras";
 import { artistRoutes, DEFAULT_ARTIST, fallbackArtist, getArtist, houseOf } from "./artists";
 import { logCost, modelId } from "./costs";
+import { addCost, priceCall } from "./prices";
 import { drawWith, serverKeys, type Reference } from "./draw";
 import {
   BILLING_MESSAGE,
@@ -172,6 +173,7 @@ export async function startComic(request: GenerateRequest, origin: string): Prom
     progress: "Reading what you dropped in…",
     prompt: request.prompt.trim() || undefined,
     artist: request.artist,
+    ...(request.pair ? { pair: request.pair } : {}),
     share: { status: "pending" },
     pages: [
       { id: "cover", kind: "cover", status: "pending" },
@@ -1056,6 +1058,8 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
   const drawn = await drawWith(artist.id, { prompt, refs: kept, deadline });
   const rev = (page.rev ?? 0) + 1;
   await logCost(id, { kind: "sheet", model: drawn.artist, page: pageId, rev, refs: kept.length, usage: drawn.usage });
+  // The page carries what it has cost, in the open, so its tag can show it (the full log stays private).
+  const spent = priceCall(drawn.artist, drawn.usage, kept.length).usd;
   const urls = await saveSheet(id, page, rev, drawn.data, drawn.mime);
   await updateComic(id, (c) => {
     const target = c.pages.find((p) => p.id === pageId);
@@ -1066,6 +1070,7 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
     target.error = undefined;
     target.attempts = 0;
     target.artist = drawn.artist;
+    target.cost = addCost(target.cost, spent);
     target.drawWith = undefined;
     target.edit = undefined;
   });

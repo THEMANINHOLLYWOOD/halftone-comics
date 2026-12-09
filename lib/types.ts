@@ -37,6 +37,8 @@ export interface ComicPage {
    * `fresh`: draw the page anew from its brief instead of revising the drawing.
    */
   edit?: { prompt: string; marks: [number, number][][]; fresh?: boolean };
+  /** What drawing this sheet has cost, every drawing of it together, in US dollars (list-price estimate). */
+  cost?: number;
 }
 
 export type SourceKind = "image" | "video" | "audio" | "document" | "text" | "link" | "file" | "import";
@@ -157,6 +159,10 @@ export interface Comic {
   locked?: boolean;
   /** The comic this one was copied from, when it began as a copy. */
   copyOf?: string;
+  /** Made in one go with its twin, from the same material, one by each model: both carry the same pair id. */
+  pair?: string;
+  /** A mix: pages picked from a pair of twins, put together as a comic of its own. */
+  mixOf?: [string, string];
 }
 
 /** What the maker said about one sheet when laying the book out. */
@@ -191,6 +197,8 @@ export interface GenerateRequest {
   links: string[];
   /** The layout, when the maker made one: which photos and what story go on which sheet. */
   plan?: PagePlan[];
+  /** Made together with another comic from the same material, one by each model (see ./pair.ts). */
+  pair?: string;
 }
 
 export interface StudioInfo {

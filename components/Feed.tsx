@@ -7,8 +7,8 @@ import { getEra } from "@/lib/eras";
 import { filmUrl } from "@/lib/film";
 import type { Comic, ComicPage } from "@/lib/types";
 import { BuildLine } from "./live/BuildLine";
-import { IconEdit, IconFilm, IconRead, IconShare } from "./icons";
-import { ModelTag } from "./SheetControls";
+import { IconCompare, IconEdit, IconFilm, IconRead, IconShare } from "./icons";
+import { CostTag, ModelTag } from "./SheetControls";
 
 interface Props {
   comics: Comic[];
@@ -22,6 +22,10 @@ interface Props {
   canEdit(comic: Comic): boolean;
   /** Leave the feed for the turning-pages book (comics with story pages only). */
   onBook(comic: Comic, pageIndex: number): void;
+  /** Whether this comic was made alongside a twin by the other model. */
+  hasTwin(comic: Comic): boolean;
+  /** Lay it over its twin, page by page, from this page. */
+  onCompare(comic: Comic, pageIndex: number): void;
 }
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em]";
@@ -37,7 +41,7 @@ const pill =
  * fought over: the vertical list holds rows that scroll sideways, and the
  * phone decides which way a finger is going, as it does in any feed.
  */
-export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onBook }: Props) {
+export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onBook, hasTwin, onCompare }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(() => Math.max(0, comics.findIndex((c) => c.id === startId)));
   const [chrome, setChrome] = useState(true);
@@ -98,6 +102,7 @@ export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onB
           onShare={() => onShare(comic)}
           onEdit={canEdit(comic) ? () => onEdit(comic, pageAt[comic.id] ?? 0) : undefined}
           onBook={comic.pages.some((p) => p.kind === "page") ? () => onBook(comic, pageAt[comic.id] ?? 0) : undefined}
+          onCompare={hasTwin(comic) ? () => onCompare(comic, pageAt[comic.id] ?? 0) : undefined}
         />
       ))}
       {chrome && comics.length > 1 && current === 0 && (
@@ -120,9 +125,10 @@ interface RowProps {
   onShare(): void;
   onEdit?: () => void;
   onBook?: () => void;
+  onCompare?: () => void;
 }
 
-function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onEdit, onBook }: RowProps) {
+function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onEdit, onBook, onCompare }: RowProps) {
   const strip = useRef<HTMLDivElement>(null);
   const pages = comic.pages;
   const shown: ComicPage | undefined = pages[page];
@@ -160,6 +166,7 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
           <p className={`${quiet} w-full truncate text-left text-mute`}>
             {getEra(comic.era).name} · No. {comic.issue ?? 1}
             {by && <ModelTag label={by.label} />}
+            <CostTag page={shown} />
           </p>
           <div className="flex w-full items-center gap-3">
           {chrome && (
@@ -177,6 +184,17 @@ function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onE
               {onBook && (
                 <button type="button" onClick={onBook} aria-label="Read it as a book, turning pages" title="Read as a book" className={pill}>
                   <IconRead size={18} />
+                </button>
+              )}
+              {onCompare && (
+                <button
+                  type="button"
+                  onClick={onCompare}
+                  title="Lay the two versions over each other, page by page"
+                  className="pointer-events-auto flex h-11 items-center gap-1.5 rounded-full bg-paper/90 pr-3.5 pl-3 text-[13px] text-ink shadow-[0_6px_18px_-10px_rgb(0_0_0/0.6)] ring-1 ring-line backdrop-blur active:scale-95"
+                >
+                  <IconCompare size={17} />
+                  Compare
                 </button>
               )}
               {onEdit && (

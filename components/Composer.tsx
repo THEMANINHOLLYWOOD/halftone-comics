@@ -23,6 +23,7 @@ import {
 } from "@/lib/compose";
 import { DEFAULT_ERA, ERAS, getEra } from "@/lib/eras";
 import { markMade, rememberKey } from "@/lib/local";
+import { newPairId } from "@/lib/pair";
 import { useSession } from "@/lib/session";
 import { upsertComic } from "@/lib/store";
 import type { Comic, StudioInfo } from "@/lib/types";
@@ -252,6 +253,8 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
     setError(null);
     try {
       const body = buildRequest(draft);
+      // A run drawn by both models is one pair: the two comics know each other, to be compared.
+      const pair = runs.length === 2 ? newPairId() : undefined;
       // Each model chosen gets a run of its own: its own script, its own drawings, side by side.
       // One failing to start must not lose the other, which is already being made.
       const settled = await Promise.allSettled(
@@ -259,7 +262,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
           api<{ comic: Comic; maker?: string }>("/api/generate", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ ...body, artist }),
+            body: JSON.stringify({ ...body, artist, ...(pair ? { pair } : {}) }),
           }),
         ),
       );

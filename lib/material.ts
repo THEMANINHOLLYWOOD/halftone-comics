@@ -8,6 +8,9 @@ import { cleanTitle } from "./prompts";
 import { isUploadRef } from "./storage";
 import type { GenerateRequest, UploadRef } from "./types";
 
+/** A pair id the studio makes for a run drawn by both models. */
+const PAIR_ID = /^[a-z0-9]{8,32}$/;
+
 export function readMaterial(raw: unknown, options: { admin?: boolean } = {}): GenerateRequest {
   const body = (raw && typeof raw === "object" ? raw : {}) as Partial<GenerateRequest>;
   const strings = (value: unknown, limit: number) =>
@@ -34,6 +37,7 @@ export function readMaterial(raw: unknown, options: { admin?: boolean } = {}): G
     uploads,
     links: strings(body.links, 6),
     ...(plan.length ? { plan } : {}),
+    ...(typeof body.pair === "string" && PAIR_ID.test(body.pair) ? { pair: body.pair } : {}),
   };
 }
 

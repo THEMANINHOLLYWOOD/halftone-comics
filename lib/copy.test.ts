@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { copyJobRecord, copyRecord } from "./copy";
+import { copyJobRecord, copyRecord, mixRecord } from "./copy";
 import type { Comic } from "./types";
 
 const urls = (id: string, page: string, rev: number) => ({
@@ -149,4 +149,50 @@ test("a copy's job has nothing of the original's to clean up", () => {
   const old = copyJobRecord({ token: "", step: "done", ingest: { done: true }, refs: [] }, "private/aaaa", "private/bbbb").job.ingest as Record<string, unknown>;
   expect(old.remoteFiles).toEqual([]);
   expect(old.items).toEqual([]);
+});
+
+const twinB: Comic = {
+  ...structuredClone(source),
+  id: "20261201-night-shift-cd34",
+  artist: "google/gemini-nano-banana-3",
+  locked: undefined,
+  pages: [
+    { id: "cover", kind: "cover", status: "ready", rev: 1, urls: urls("20261201-night-shift-cd34", "cover", 1), artist: "google/gemini-nano-banana-3", cost: 0.05 },
+    { id: "page-01", kind: "page", status: "ready", rev: 1, urls: urls("20261201-night-shift-cd34", "page-01", 1), artist: "google/gemini-nano-banana-3" },
+    { id: "page-02", kind: "page", status: "ready", rev: 1, urls: urls("20261201-night-shift-cd34", "page-02", 1), artist: "google/gemini-nano-banana-3" },
+    { id: "back", kind: "back", status: "ready", rev: 1, urls: urls("20261201-night-shift-cd34", "back", 1) },
+  ],
+  script: {
+    ...structuredClone(source.script!),
+    cover: { concept: "A neon diner sign.", blurb: "" },
+    pages: [{ summary: "", panels: [{ shot: "wide", action: "Rain on glass.", dialogue: [] }] }, { summary: "", panels: [{ shot: "close", action: "A spoon.", dialogue: [] }] }],
+  },
+};
+
+test("a mix takes the picked pages, drawing and words, from the other version and the rest from the base", () => {
+  const { comic, files, fromB } = mixRecord(source, twinB, { cover: "b", "page-01": "a", "page-02": "b" }, "20261209-night-shift-mx01", "2026-12-09T09:00:00.000Z");
+  expect(fromB).toEqual(["cover", "page-02"]);
+  expect(comic.mixOf).toEqual([source.id, twinB.id]);
+  expect(comic.copyOf).toBeUndefined();
+  expect(comic.pages[0].urls).toEqual(urls("20261209-night-shift-mx01", "cover", 1));
+  expect(comic.pages[0].artist).toBe("google/gemini-nano-banana-3");
+  expect(comic.pages[0].cost).toBe(0.05);
+  expect(comic.pages[1].urls).toEqual(urls("20261209-night-shift-mx01", "page-01", 1));
+  // The base's failed page 2 is filled by the other version's drawing.
+  expect(comic.pages[2].status).toBe("ready");
+  expect(comic.script!.cover.concept).toBe("A neon diner sign.");
+  expect(comic.script!.pages[0].panels[0].action).toBe("A diner.");
+  expect(comic.script!.pages[1].panels[0].action).toBe("A spoon.");
+  // The base's own cover files are not copied (the other's take their place), and no two files land on one address.
+  expect(files.some((f) => f.from.startsWith(`comics/${source.id}/cover.`))).toBe(false);
+  expect(files.filter((f) => f.from.startsWith(`comics/${twinB.id}/cover.`))).toHaveLength(4);
+  expect(new Set(files.map((f) => f.to)).size).toBe(files.length);
+});
+
+test("a mix with nothing picked from the other version is refused", () => {
+  expect(() => mixRecord(source, twinB, { cover: "a" }, "x", "now")).toThrow(/pick at least one/i);
+});
+
+test("a copy is nobody's twin", () => {
+  expect(copyRecord({ ...source, pair: "abcd1234" }, "x", "now").comic.pair).toBeUndefined();
 });

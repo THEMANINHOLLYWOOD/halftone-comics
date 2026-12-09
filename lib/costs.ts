@@ -7,16 +7,15 @@
 // from a typical sheet instead, and says so.
 
 import { privateFolder } from "./auth";
-import { getArtist } from "./artists";
+import { modelId, priceCall, round, type Usage } from "./prices";
 import { isPreconditionFailed, readJson, writeJson } from "./storage";
 import type { Comic } from "./types";
 
+export { modelId, PRICES, priceCall } from "./prices";
+
 export type CostKind = "script" | "research" | "sheet" | "poster" | "letters";
 
-export interface Usage {
-  inTokens?: number;
-  outTokens?: number;
-}
+export type { Usage } from "./prices";
 
 export interface CostEntry {
   at: string;
@@ -39,58 +38,6 @@ export interface CostEntry {
 
 export interface CostLog {
   entries: CostEntry[];
-}
-
-interface Price {
-  /** US dollars per million input tokens. */
-  input: number;
-  /** US dollars per million output tokens (thinking included). */
-  output: number;
-  /** A flat price per image made, where the maker prices pictures that way. */
-  perImage?: number;
-  /** What a typical call costs when no usage was reported. */
-  typical: number;
-  /** Added per reference image when no usage was reported. */
-  perRef?: number;
-}
-
-/** List prices, December 2026. Estimates for comparing comics, not a bill. */
-export const PRICES: Record<string, Price> = {
-  // OpenAI: image output $30/M, image input $8/M. A 1024x1536 sheet at auto quality is about $0.07.
-  "openai/gpt-image-2.6-sunburst": { input: 8, output: 30, typical: 0.07, perRef: 0.012 },
-  // Google: $0.0504 a 2K image, input $1.50/M.
-  "google/gemini-nano-banana-3": { input: 1.5, output: 0, perImage: 0.0504, typical: 0.0504, perRef: 0.002 },
-  // Script and research models.
-  "google/gemini-4-hydrogen": { input: 2, output: 12, typical: 0.03 },
-  "google/gemini-3.6-flash": { input: 0.5, output: 3, typical: 0.008 },
-  "google/gemini-3.5-flash-lite": { input: 0.1, output: 0.4, typical: 0.001 },
-};
-
-/** A plain Gemini model name ("gemini-3.6-flash") as the "maker/model" id prices use. */
-export function modelId(model: string): string {
-  return model.includes("/") ? model : `google/${model}`;
-}
-
-function priceOf(model: string): Price {
-  const id = modelId(model);
-  const known = PRICES[id];
-  if (known) return known;
-  // Anything else: the artist list's own rough price ("~$0.05", "~$0.05–0.20" → the low end).
-  const listed = Number(getArtist(id).price.match(/\d+(?:\.\d+)?/)?.[0]);
-  return { input: 0, output: 0, typical: Number.isFinite(listed) ? listed : 0.05 };
-}
-
-/** What one call cost, from the usage the API reported when it did. */
-export function priceCall(model: string, usage: Usage | undefined, refs = 0): { usd: number; measured: boolean } {
-  const price = priceOf(model);
-  const has = !!usage && (typeof usage.inTokens === "number" || typeof usage.outTokens === "number");
-  if (!has) return { usd: round(price.typical + refs * (price.perRef ?? 0)), measured: false };
-  const usd = ((usage!.inTokens ?? 0) * price.input + (usage!.outTokens ?? 0) * price.output) / 1e6 + (price.perImage ?? 0);
-  return { usd: round(usd), measured: true };
-}
-
-function round(usd: number): number {
-  return Math.round(usd * 1e5) / 1e5;
 }
 
 /** One call to note, with what the API reported about it. */

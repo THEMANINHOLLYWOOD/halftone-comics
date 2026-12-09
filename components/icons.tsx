@@ -177,3 +177,11 @@ export const IconBoard = (p: IconProps) => (
     <path d="M7.5 10c2.6 0 2.4-4.5 5-4.5M7.5 10c2.6 0 2.4 4.5 5 4.5" />
   </Icon>
 );
+
+/** Two pages, one laid over the other: compare two versions. */
+export const IconCompare = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="3.5" width="9" height="12" rx="1" />
+    <path d="M8 6.5h7a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1" />
+  </Icon>
+);

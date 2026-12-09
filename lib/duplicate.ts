@@ -1,8 +1,9 @@
 // Making a copy of a comic in storage (the rules are in ./copy.ts).
 
 import { privateFolder } from "./auth";
-import { copyJobRecord, copyRecord, type FileCopy } from "./copy";
+import { copyJobRecord, copyRecord, mixRecord, type FileCopy, type MixPicks } from "./copy";
 import { createComic, getComic, uniqueComicId } from "./library";
+import { areTwins } from "./pair";
 import { isActive } from "./pipeline";
 import { readBytes, readJson, writeBytes, writeJson } from "./storage";
 import type { Comic } from "./types";
@@ -40,6 +41,34 @@ export async function copyComic(sourceId: string): Promise<Comic> {
   const job = copyJobRecord(saved.data, from, to);
   // Where the words sit on each drawn page, when that has been worked out already (see ./letters.ts).
   const letters = comic.pages.filter((page) => page.rev).map((page) => ({ from: `${from}/letters/${page.id}.r${page.rev}.json`, to: `${to}/letters/${page.id}.r${page.rev}.json` }));
+
+  await copyFiles(files, true);
+  await copyFiles([...job.files, ...letters], false);
+  await writeJson(`${to}/job.json`, job.job);
+  return createComic(comic);
+}
+
+/**
+ * A mix of two twins: `aId` as the base, with the picked pages (words and
+ * drawings) taken from `bId`. A new comic on the shelf; both twins are only read.
+ */
+export async function mixComics(aId: string, bId: string, picks: MixPicks): Promise<Comic> {
+  const [a, b] = await Promise.all([getComic(aId), getComic(bId)]);
+  if (!areTwins(a, b)) throw new Error("Only two versions of the same comic can be mixed.");
+  if ((await isActive(aId)) || (await isActive(bId))) throw new Error("One of these comics is still being drawn. Mix them when both are finished.");
+  const id = await uniqueComicId(a.title);
+  const { comic, files, fromB } = mixRecord(a, b, picks, id, new Date().toISOString());
+
+  const from = privateFolder(aId);
+  const other = privateFolder(bId);
+  const to = privateFolder(id);
+  const saved = await readJson<Record<string, unknown>>(`${from}/job.json`);
+  if (!saved) throw new Error("This comic has no saved job to draw from, so a mix could not be made.");
+  const job = copyJobRecord(saved.data, from, to);
+  const taken = new Set(fromB);
+  const letters = comic.pages
+    .filter((page) => page.rev)
+    .map((page) => ({ from: `${taken.has(page.id) ? other : from}/letters/${page.id}.r${page.rev}.json`, to: `${to}/letters/${page.id}.r${page.rev}.json` }));
 
   await copyFiles(files, true);
   await copyFiles([...job.files, ...letters], false);
