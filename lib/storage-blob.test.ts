@@ -1,7 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 // The Blob driver, against a store kept in memory that answers a stale `ifMatch`
-// the way Vercel Blob does: with its own BlobPreconditionFailedError.
+// the way Vercel Blob does: with its own BlobPreconditionFailedError. Like the
+// real store, a read comes back compressed, so its etag is the weak W/"…" form,
+// while a write's `ifMatch` is checked against the strong "…" form.
 const store = new Map<string, { body: string; etag: string }>();
 let version = 0;
 let puts = 0;
@@ -18,7 +20,7 @@ vi.mock("@vercel/blob", async (importOriginal) => {
       return {
         statusCode: 200,
         stream: new Blob([held.body]).stream(),
-        blob: { pathname, etag: held.etag },
+        blob: { pathname, etag: `W/${held.etag}` },
       };
     },
     async put(pathname: string, body: string, options: { ifMatch?: string }) {

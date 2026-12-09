@@ -77,7 +77,13 @@ export async function readJson<T>(p: string): Promise<JsonRead<T> | null> {
   const result = await get(check(p), { access: ACCESS, useCache: false });
   if (!result || result.statusCode !== 200) return null;
   const raw = (await streamToBuffer(result.stream)).toString("utf8");
-  return { data: JSON.parse(raw) as T, etag: result.blob.etag };
+  // The blob is sent compressed, which turns its etag weak (W/"…"). A write's
+  // `ifMatch` is compared with the strong form, so a weak one never matches.
+  return { data: JSON.parse(raw) as T, etag: strongEtag(result.blob.etag) };
+}
+
+export function strongEtag(etag: string): string {
+  return etag.replace(/^W\//i, "");
 }
 
 // Local writes to one file take turns. Two requests writing the same record at
