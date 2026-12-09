@@ -77,8 +77,13 @@ void main(){
   float fres = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
   float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 70.0);
   vec3 tint = mix(vec3(1.0), g.rgb / (max(max(g.r, g.g), g.b) + 0.001), 0.15);
-  vec3 col = refr * tint * (0.94 - 0.1 * th);
-  col = mix(col, g.rgb, clamp(g.a * 0.85, 0.0, 1.0) * 0.7);
+  // The painted glass often comes back nearly opaque, so read it as light and shade over
+  // the refracted backdrop instead of pasting it on top: dark facet lines darken what is
+  // behind, bright glints add, and the backdrop always shows through.
+  float lum = dot(g.rgb, vec3(0.299, 0.587, 0.114));
+  float shade = mix(1.0, clamp(lum * 1.25, 0.25, 1.15), 0.55);
+  vec3 col = refr * tint * shade * (0.96 - 0.08 * th);
+  col += max(lum - 0.8, 0.0) * 1.6;
   col += spec * 0.8 + fres * 0.18;
   o = vec4(mix(base, col, cover), 1.0);
 }`;

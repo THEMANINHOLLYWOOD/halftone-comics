@@ -23,7 +23,7 @@ export function ShowcaseCard({ s, example, src, loading, onTry, index }: { s: Sh
             glassOut ? (
               <div className="h-full w-full bg-[repeating-linear-gradient(45deg,#121212_0_14px,#f1eee6_14px_28px)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={glassOut.url} alt="See-through glass over stripes" className="h-full w-full object-contain" loading="lazy" />
+                <img src={glassOut.url} alt="See-through glass over stripes" className="h-full w-full object-contain mix-blend-multiply" loading="lazy" />
               </div>
             ) : layers.length > 1 ? (
               <div className="grid h-full grid-cols-3 gap-px bg-line">
