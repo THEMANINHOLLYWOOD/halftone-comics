@@ -8,7 +8,7 @@ import { usePresence } from "@/lib/live/presence";
 import type { FightEvent, PeerPose, ShotEvent, ZapEvent } from "@/lib/live/room";
 import { SUIT_MS, SUIT_NAME_AT, suiting } from "@/lib/live/suit";
 import type { Stage } from "@/lib/stage/engine";
-import { aimAt, NO_AIM, PRESSABLE, sameAim, type Aim, type AimKind } from "./aim";
+import { aimAt, NO_AIM, PRESSABLE, sameAim, TYPING, type Aim, type AimKind } from "./aim";
 import { hitElement } from "./hit";
 import { Clash, Impact, Warp } from "./impactArt";
 import { PowerCanvas } from "./powerCanvas";
@@ -269,6 +269,9 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true, onPick
     let swallowClick = false;
     const down = (event: PointerEvent) => {
       if (!pickRef.current || event.button > 0) return;
+      // A button or a field under someone's cursor is still yours to press.
+      const under = event.target as Element | null;
+      if (under?.closest?.(`${PRESSABLE}, ${TYPING}`)) return;
       const who = peerAt(event.clientX, event.clientY);
       if (!who) return;
       pressed = { who, x: event.clientX, y: event.clientY, at: event.timeStamp };
@@ -294,7 +297,8 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true, onPick
     let hovered: string | null = null;
     const hover = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
-      const who = pickRef.current ? peerAt(event.clientX, event.clientY) : null;
+      const under = event.target as Element | null;
+      const who = pickRef.current && !under?.closest?.(`${PRESSABLE}, ${TYPING}`) ? peerAt(event.clientX, event.clientY) : null;
       if (who === hovered) return;
       if (hovered) peerEls.current.get(hovered)?.removeAttribute("data-pick");
       hovered = who;
