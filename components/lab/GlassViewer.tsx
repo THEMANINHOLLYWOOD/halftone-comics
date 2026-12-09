@@ -81,9 +81,9 @@ void main(){
   // the refracted backdrop instead of pasting it on top: dark facet lines darken what is
   // behind, bright glints add, and the backdrop always shows through.
   float lum = dot(g.rgb, vec3(0.299, 0.587, 0.114));
-  float shade = mix(1.0, clamp(lum * 1.25, 0.25, 1.15), 0.55);
-  vec3 col = refr * tint * shade * (0.96 - 0.08 * th);
-  col += max(lum - 0.8, 0.0) * 1.6;
+  float shade = mix(1.0, clamp(lum * 1.15, 0.3, 1.0), 0.6);
+  vec3 col = refr * tint * shade * (0.97 - 0.07 * th);
+  col += max(lum - 0.92, 0.0) * 3.0;
   col += spec * 0.8 + fres * 0.18;
   o = vec4(mix(base, col, cover), 1.0);
 }`;
