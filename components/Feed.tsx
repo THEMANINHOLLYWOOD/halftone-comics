@@ -28,6 +28,10 @@ interface Props {
   onCompare(comic: Comic, pageIndex: number): void;
   /** Show the walkthrough again. */
   onTour(): void;
+  /** Taken somewhere (going with someone): this comic, this page. A new `n` is a new trip. */
+  goto?: { id: string; page: number; n: number } | null;
+  /** The page of the comic in view, as it changes. */
+  onPage?: (id: string, page: number) => void;
 }
 
 const quiet = "font-mono text-[10.5px] uppercase tracking-[0.16em]";
@@ -43,7 +47,7 @@ const pill =
  * fought over: the vertical list holds rows that scroll sideways, and the
  * phone decides which way a finger is going, as it does in any feed.
  */
-export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onBook, hasTwin, onCompare, onTour }: Props) {
+export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onBook, hasTwin, onCompare, onTour, goto, onPage }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(() => Math.max(0, comics.findIndex((c) => c.id === startId)));
   const [chrome, setChrome] = useState(true);
@@ -79,6 +83,16 @@ export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onB
     return () => seen.disconnect();
   }, [comics.length]);
 
+  // Going with someone: straight to their comic and page, no scrolling past the ones between.
+  const tripN = goto?.n ?? 0;
+  useEffect(() => {
+    if (!goto || !list.current) return;
+    const at = comics.findIndex((c) => c.id === goto.id);
+    if (at < 0) return;
+    list.current.scrollTo({ top: at * list.current.clientHeight, behavior: "instant" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripN]);
+
   const now = comics[current];
   const menu = menuId ? comics.find((c) => c.id === menuId) : undefined;
   useEffect(() => {
@@ -86,6 +100,11 @@ export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onB
     // Only when the comic in view changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now?.id]);
+  const nowPage = now ? (pageAt[now.id] ?? 0) : 0;
+  useEffect(() => {
+    if (now) onPage?.(now.id, nowPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now?.id, nowPage]);
 
   return (
     <div
@@ -107,6 +126,7 @@ export function Feed({ comics, startId, onCurrent, onShare, onEdit, canEdit, onB
           onShare={() => onShare(comic)}
           onEdit={canEdit(comic) ? () => onEdit(comic, pageAt[comic.id] ?? 0) : undefined}
           onMore={() => setMenuId(comic.id)}
+          jump={goto && goto.id === comic.id ? goto : undefined}
         />
       ))}
       {menu && (
@@ -134,6 +154,8 @@ interface RowProps {
   onShare(): void;
   onEdit?: () => void;
   onMore(): void;
+  /** Taken to a page of this comic (going with someone). */
+  jump?: { page: number; n: number };
 }
 
 /**
@@ -142,13 +164,23 @@ interface RowProps {
  * sheet. Nothing sits on the art: the picture is fitted into the space the
  * line leaves, never under it.
  */
-function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onEdit, onMore }: RowProps) {
+function FeedRow({ comic, index, near, chrome, page, onTap, onPage, onShare, onEdit, onMore, jump }: RowProps) {
   const strip = useRef<HTMLDivElement>(null);
   const pages = comic.pages;
   const shown: ComicPage | undefined = pages[page];
   const by = madeBy(shown?.status === "ready" ? (shown.artist ?? comic.artist) : comic.artist);
   const cost = shown ? pageCost(shown) : null;
   const busy = comic.status === "generating";
+
+  const jumpN = jump?.n ?? 0;
+  useEffect(() => {
+    const el = strip.current;
+    if (!jump || !el) return;
+    const to = Math.max(0, Math.min(pages.length - 1, jump.page));
+    el.scrollTo({ left: to * el.clientWidth, behavior: "instant" });
+    onPage(to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpN]);
 
   const onScroll = () => {
     const el = strip.current;

@@ -152,7 +152,7 @@ export class Room {
     }
     // A channel for this place may still be closing from a moment ago: let it finish first,
     // or the client hands back that old, already-subscribed channel.
-    const name = roomName(place, window.location.hostname, process.env.NODE_ENV !== "production");
+    const name = roomName(place, window.location.hostname, process.env.NODE_ENV !== "production", process.env.NEXT_PUBLIC_VERCEL_ENV === "preview");
     const topic = `realtime:${name}`;
     for (const old of sb.getChannels().filter((c) => c.topic === topic)) await sb.removeChannel(old);
     if (this.left) return;

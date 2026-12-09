@@ -15,3 +15,8 @@ test("a copy of the site on someone's own machine keeps to rooms of its own", ()
   expect(roomName("shelf", "127.0.0.1", false)).toBe("place:local:shelf");
   expect(roomName("comic:abc", "studio.localhost", false)).toBe("place:local:comic:abc");
 });
+
+test("a preview of a change keeps its people apart from the live site's", () => {
+  expect(roomName("shelf", "halftone-comics-abc123.vercel.app", false, true)).toBe("place:preview:shelf");
+  expect(roomName("shelf", "comics.inchipala.com", false, false)).toBe("place:shelf");
+});

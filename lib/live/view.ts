@@ -13,6 +13,8 @@ export interface View {
   /** Reading: the leaf and face in view. */
   leaf: number;
   leafFace: 0 | 1;
+  /** On a phone's feed: the page of the comic in view (left out anywhere else). */
+  page?: number;
 }
 
 export interface Stamp {
@@ -28,5 +30,5 @@ export function newer(a: Stamp, b: Stamp): boolean {
 }
 
 export function sameView(a: View, b: View): boolean {
-  return a.comic === b.comic && a.face === b.face && a.reading === b.reading && a.leaf === b.leaf && a.leafFace === b.leafFace;
+  return a.comic === b.comic && a.face === b.face && a.reading === b.reading && a.leaf === b.leaf && a.leafFace === b.leafFace && (a.page ?? 0) === (b.page ?? 0);
 }

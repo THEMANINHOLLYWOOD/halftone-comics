@@ -31,7 +31,10 @@ interface Props {
   onHero(key: string): void;
   onLink(session: string): void;
   onUnlink(): void;
-  onVisit(view: View): void;
+  /** Whose screen yours goes with, if anyone's. */
+  following: string | null;
+  /** Go with them: your screen goes where theirs is, and keeps going with them. */
+  onFollow(session: string): void;
   onAnswer(ok: boolean): void;
 }
 
@@ -40,7 +43,7 @@ interface Props {
  * others open a list: see what each is looking at, go there, or link screens
  * so you read together. Yours opens who you are: your name and your cursor.
  */
-export function PresenceStack({ hero, name, earned, party, asked, invite, describe, onName, onHero, onLink, onUnlink, onVisit, onAnswer }: Props) {
+export function PresenceStack({ hero, name, earned, party, asked, invite, describe, onName, onHero, onLink, onUnlink, following, onFollow, onAnswer }: Props) {
   const { peers } = usePresence();
   const [open, setOpen] = useState<"people" | "you" | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -150,18 +153,19 @@ export function PresenceStack({ hero, name, earned, party, asked, invite, descri
                   {!together && peer.at && (
                     <button
                       type="button"
+                      disabled={following === peer.session}
                       onClick={() => {
-                        onVisit(peer.at!);
+                        onFollow(peer.session);
                         setOpen(null);
                       }}
-                      title={where}
-                      className={`${small} shrink-0 px-2 text-mute hover:text-ink`}
+                      title={where ? `Go with them: ${where}` : "Go with them"}
+                      className={`${small} shrink-0 bg-ink px-3 text-paper disabled:bg-ink/10 disabled:text-mute`}
                     >
-                      Go
+                      {following === peer.session ? "With them" : "Go with"}
                     </button>
                   )}
                   {!together && (
-                    <button type="button" disabled={asked === peer.session} onClick={() => onLink(peer.session)} className={`${small} shrink-0 bg-ink text-paper disabled:opacity-40`}>
+                    <button type="button" disabled={asked === peer.session} onClick={() => onLink(peer.session)} className={`${small} shrink-0 px-2 text-mute hover:text-ink disabled:opacity-40`}>
                       {asked === peer.session ? "Asked" : "Link"}
                     </button>
                   )}
@@ -177,7 +181,7 @@ export function PresenceStack({ hero, name, earned, party, asked, invite, descri
               </button>
             </div>
           ) : (
-            <p className="mt-2 border-t border-line pt-2 text-[11.5px] leading-snug text-mute">Your screen is your own. Link with someone and you turn pages together.</p>
+            <p className="mt-2 border-t border-line pt-2 text-[11.5px] leading-snug text-mute">Go with someone and your screen follows theirs. Link and you both turn pages together.</p>
           )}
         </div>
       )}

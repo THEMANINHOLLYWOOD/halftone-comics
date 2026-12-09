@@ -23,6 +23,8 @@ interface Props {
   suited: boolean;
   /** Whether the "tap to suit up" pill may show (not over the walkthrough). */
   hint?: boolean;
+  /** Someone's cursor was tapped: go with them. */
+  onPick?: (session: string) => void;
 }
 
 /** How other people's heroes look, from what they last told the room. */
@@ -150,7 +152,7 @@ const LOCKED: AimKind[] = ["press", "toggle", "link", "blocked"];
  * screen. Suited, your hero locks on to what it is over and hits what you
  * press; heroes that come close square up, and touching ones scrap.
  */
-export function HeroLayer({ getStage, session, hero, suited, hint = true }: Props) {
+export function HeroLayer({ getStage, session, hero, suited, hint = true, onPick }: Props) {
   const { room, peers } = usePresence();
   const root = useRef<HTMLDivElement>(null);
   const mine = useRef<HTMLDivElement>(null);
@@ -236,6 +238,79 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
   useEffect(() => {
     latest.current = { ...latest.current, room, peers, hero, session, suited };
   });
+
+  // Tap someone's cursor (or the name by it) and you go with them. The press is
+  // theirs alone: it turns no page, fires no power and suits nobody up.
+  const pickRef = useRef(onPick);
+  useEffect(() => {
+    pickRef.current = onPick;
+  });
+  useEffect(() => {
+    const s = state.current;
+    /** Whose cursor is under this point, if anyone's: the cursor and its name tag count. */
+    const peerAt = (x: number, y: number): string | null => {
+      let best: string | null = null;
+      let bestD = Infinity;
+      for (const [who, p] of s.peerScreen) {
+        const el = peerEls.current.get(who);
+        if (!el || el.style.opacity === "0") continue;
+        const left = p.x - TIP.x - 8;
+        const top = p.y - TIP.y - 8;
+        if (x < left || x > left + SIZE + 76 || y < top || y > top + SIZE + 22) continue;
+        const d = Math.hypot(x - p.x, y - p.y);
+        if (d < bestD) {
+          best = who;
+          bestD = d;
+        }
+      }
+      return best;
+    };
+    let pressed: { who: string; x: number; y: number; at: number } | null = null;
+    let swallowClick = false;
+    const down = (event: PointerEvent) => {
+      if (!pickRef.current || event.button > 0) return;
+      const who = peerAt(event.clientX, event.clientY);
+      if (!who) return;
+      pressed = { who, x: event.clientX, y: event.clientY, at: event.timeStamp };
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    };
+    const up = (event: PointerEvent) => {
+      if (!pressed) return;
+      const p = pressed;
+      pressed = null;
+      event.stopImmediatePropagation();
+      swallowClick = true;
+      window.setTimeout(() => (swallowClick = false), 400);
+      if (Math.hypot(event.clientX - p.x, event.clientY - p.y) < 14) pickRef.current?.(p.who);
+    };
+    const click = (event: MouseEvent) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    };
+    /** On a computer, a cursor you could tap says so. */
+    let hovered: string | null = null;
+    const hover = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      const who = pickRef.current ? peerAt(event.clientX, event.clientY) : null;
+      if (who === hovered) return;
+      if (hovered) peerEls.current.get(hovered)?.removeAttribute("data-pick");
+      hovered = who;
+      if (who) peerEls.current.get(who)?.setAttribute("data-pick", "1");
+    };
+    window.addEventListener("pointerdown", down, { capture: true });
+    window.addEventListener("pointerup", up, { capture: true });
+    window.addEventListener("click", click, { capture: true });
+    window.addEventListener("pointermove", hover, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", down, { capture: true });
+      window.removeEventListener("pointerup", up, { capture: true });
+      window.removeEventListener("click", click, { capture: true });
+      window.removeEventListener("pointermove", hover);
+    };
+  }, []);
 
   const addFx = useCallback((item: Fx) => {
     setFx((list) => [...list.slice(-12), item]);
@@ -915,6 +990,7 @@ export function HeroLayer({ getStage, session, hero, suited, hint = true }: Prop
               guise={peer.hero === "shade" && calm(look) ? (rival?.session === peer.session ? hero : look === "hover" ? "hand" : undefined) : undefined}
             />
             <span className={`hero-tag ${peer.name ? "hero-tag-named" : ""}`}>{peer.name || h.name}</span>
+            {onPick && <span className="hero-go">Go with</span>}
           </div>
         );
       })}

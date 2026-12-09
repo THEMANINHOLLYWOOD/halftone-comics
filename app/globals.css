@@ -1111,6 +1111,31 @@ button:disabled {
   transition: opacity 200ms ease, translate 200ms ease;
 }
 .hero-peer[data-tag="1"] > .hero-tag { opacity: 1; translate: 0 0; }
+/* A cursor you could tap: its name shows, with what a tap does under it. */
+.hero-peer[data-pick="1"] > .hero-tag { opacity: 1; translate: 0 0; }
+.hero-go {
+  position: absolute;
+  left: 70%;
+  top: calc(92% + 17px);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--color-line), 0 4px 10px -4px rgb(0 0 0 / 0.25);
+  font: 600 9px/1.4 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0 -3px;
+  transition: opacity 160ms ease, translate 160ms ease;
+  pointer-events: none;
+}
+.hero-peer[data-pick="1"] > .hero-go { opacity: 1; translate: 0 0; }
+/* Who is here with you: it slides in, quietly. */
+.room-strip { animation: room-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes room-in { from { opacity: 0; translate: -6px 0; } }
+@media (prefers-reduced-motion: reduce) { .room-strip { animation: none; } }
 /* A name someone gave themselves: as they typed it, and it stays by their cursor. */
 .hero-tag-named {
   max-width: 14ch;

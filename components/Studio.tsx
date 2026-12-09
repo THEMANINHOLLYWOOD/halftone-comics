@@ -24,6 +24,7 @@ import { isSuitUpTap } from "@/lib/live/suit";
 import { joinPlace, usePresence } from "@/lib/live/presence";
 import { Trailing } from "@/lib/live/throttle";
 import { newer, sameView, type View } from "@/lib/live/view";
+import { roomOf, sameSpot, wandered, withYou } from "@/lib/live/follow";
 import { useSession } from "@/lib/session";
 import { onShelf } from "@/lib/shelf";
 import { filmUrl } from "@/lib/film";
@@ -37,6 +38,7 @@ import type { Comic } from "@/lib/types";
 import { AccountLine } from "./AccountLine";
 import { HeroLayer } from "./live/HeroLayer";
 import { PresenceStack } from "./live/PresenceStack";
+import { RoomStrip } from "./live/RoomStrip";
 import { Composer, type ComposerHandle } from "./Composer";
 import { CostsPanel } from "./CostsPanel";
 import { Compare } from "./Compare";
@@ -124,6 +126,14 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const [removing, setRemoving] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** On the phone's feed: the page of the comic in view (so someone going with you lands on it too). */
+  const [feedPage, setFeedPage] = useState(0);
+  /** Whose screen yours goes with, if anyone's (tap their cursor or their face). */
+  const [following, setFollowing] = useState<string | null>(null);
+  /** Where following last took you, and when: moving off from there yourself stops it. */
+  const followed = useRef<{ taken: View | null; at: number }>({ taken: null, at: 0 });
+  /** The feed, sent to a comic and page (a new n each time). */
+  const [feedGoto, setFeedGoto] = useState<{ id: string; page: number; n: number } | null>(null);
   /** An action waiting for the studio passcode. */
   const [pending, setPending] = useState<{ run: () => Promise<void>; error?: string } | null>(null);
 
@@ -451,7 +461,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const shared = useRef<{ last: View | null; v: number; s: string }>({ last: null, v: 0, s: "" });
   useEffect(() => {
     if (!comics) return;
-    const view: View = { comic: frontId, face: shelfFace, reading: readingId, leaf, leafFace };
+    const view: View = { comic: frontId, face: shelfFace, reading: readingId, leaf, leafFace, ...(feedShown ? { page: feedPage } : {}) };
     room?.look(view);
     const cur = shared.current;
     // Where this screen starts is not news.
@@ -464,7 +474,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     cur.s = session;
     cur.last = view;
     if (party) room?.relay("view", { s: session, v: cur.v, view, g: party });
-  }, [comics, frontId, shelfFace, readingId, leaf, leafFace, session, room, party]);
+  }, [comics, frontId, shelfFace, readingId, leaf, leafFace, feedShown, feedPage, session, room, party]);
 
   /** Show this view. `mine`: you chose to go there, so a party you are in comes along. */
   const applyView = useCallback((next: View, mine = false) => {
@@ -555,21 +565,78 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     linkActions.current = { joinParty, calledOf };
   });
 
-  /** Go and look at what someone else is looking at (a party you are in comes along). */
-  const visit = (view: View) => {
-    const target = view.reading ?? view.comic;
-    if (target && !comics?.some((c) => c.id === target)) {
-      setNotice("That comic is not on your shelf.");
-      return;
-    }
-    applyView(view, true);
-  };
   const describe = (view: View | null): string => {
     if (!view) return "";
     const title = comics?.find((c) => c.id === (view.reading ?? view.comic))?.title;
     if (view.reading) return title ? `Reading ${title}` : "Reading a comic";
     return title ? `On the shelf, at ${title}` : "On the shelf";
   };
+
+  // ---- Going with someone ------------------------------------------------------
+  // Tap someone's cursor (or their face) and your screen goes where theirs is,
+  // then keeps going with them as they turn pages and move between comics: one
+  // way, nobody's yes needed. Move off yourself, tap the x, or they leave, and
+  // your screen is your own again.
+  const myView: View | null = comics ? { comic: frontId, face: shelfFace, reading: readingId, leaf, leafFace, ...(feedShown ? { page: feedPage } : {}) } : null;
+  const leader = following ? (peers.find((p) => p.session === following) ?? null) : null;
+  const here = withYou(peers, myView);
+
+  /** Take this screen where someone is. False if it cannot go there. */
+  const goWith = (view: View): boolean => {
+    const target = roomOf(view);
+    if (target && !comics?.some((c) => c.id === target)) return false;
+    followed.current = { taken: view, at: performance.now() };
+    applyView({ ...view, face: view.reading ? view.face : 0 }, true);
+    if (phone && !view.reading && view.comic) setFeedGoto((g) => ({ id: view.comic!, page: view.page ?? 0, n: (g?.n ?? 0) + 1 }));
+    return true;
+  };
+  const follow = (who: string) => {
+    if (who === following) return;
+    const peer = peers.find((p) => p.session === who);
+    if (!peer) return;
+    const name = peer.name || heroBy(peer.hero).name;
+    if (!peer.at) {
+      setNotice(`${name} has not opened a comic yet.`);
+      return;
+    }
+    if (!goWith(peer.at)) {
+      setNotice(`${name} is in a comic that is not on your shelf.`);
+      return;
+    }
+    setFollowing(who);
+  };
+  const stopFollowing = (why?: string) => {
+    setFollowing(null);
+    followed.current = { taken: null, at: 0 };
+    if (why) setNotice(why);
+  };
+  const followActions = useRef({ goWith, stopFollowing });
+  useEffect(() => {
+    followActions.current = { goWith, stopFollowing };
+  });
+  // They moved: go with them.
+  const leaderAt = leader?.at ? JSON.stringify(leader.at) : "";
+  useEffect(() => {
+    if (!following || !leaderAt) return;
+    const at = JSON.parse(leaderAt) as View;
+    const taken = followed.current.taken;
+    if (taken && sameSpot(at, taken) && sameView(at, taken)) return;
+    if (!followActions.current.goWith(at)) followActions.current.stopFollowing("They went to a comic that is not on your shelf.");
+  }, [following, leaderAt]);
+  // You moved off on your own: your screen is yours again.
+  const myKey = myView ? JSON.stringify(myView) : "";
+  useEffect(() => {
+    if (!following || !myKey) return;
+    if (wandered(JSON.parse(myKey) as View, followed.current.taken, followed.current.at, performance.now())) followActions.current.stopFollowing();
+  }, [following, myKey]);
+  // They left (the room's list can blink, so give it a moment).
+  const leaderGone = !!following && !leader;
+  useEffect(() => {
+    if (!leaderGone) return;
+    const timer = window.setTimeout(() => followActions.current.stopFollowing("They left. Your screen is your own again."), 4000);
+    return () => window.clearTimeout(timer);
+  }, [leaderGone]);
+  const stripShown = mounted && !touring && !editOpen && !boardOpen && !indexOpen && (!!leader || here.length > 0);
 
   // What others do arrives here: a party's view, page pulls and bag tears; invitations; changed comics.
   useEffect(() => {
@@ -937,12 +1004,13 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         style={{ right: dock }}
         className="pointer-events-none absolute top-0 left-0 z-25 flex items-center justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:pt-5"
       >
-        <div className="pointer-events-auto flex min-w-0 items-center">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
           {reading && (
-            <button type="button" onClick={() => close()} aria-label="Back to the shelf" title="Back to the shelf" className={round}>
+            <button type="button" onClick={() => close()} aria-label="Back to the shelf" title="Back to the shelf" className={`${round} shrink-0`}>
               <IconBack />
             </button>
           )}
+          {stripShown && <RoomStrip here={here} leader={leader} onFollow={follow} onLeave={() => stopFollowing()} />}
         </div>
 
         <div className="pointer-events-auto flex shrink-0 items-center gap-1">
@@ -962,7 +1030,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
               }}
               onLink={linkWith}
               onUnlink={unlink}
-              onVisit={visit}
+              following={following}
+              onFollow={follow}
               onAnswer={answerInvite}
             />
           )}
@@ -1051,6 +1120,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           hasTwin={(target) => !!twinFor(target)}
           onCompare={(target, at) => compareWith(target, target.pages[at]?.id)}
           onTour={() => setTouring(true)}
+          goto={feedGoto}
+          onPage={(_id, p) => setFeedPage(p)}
         />
       )}
       {touring && <Tour pictures={tourPictures} onDone={() => setTouring(false)} />}
@@ -1068,7 +1139,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           }}
         />
       )}
-      {feedShown && notice && (
+      {feedShown && notice && !stripShown && (
         // Up in the header's empty left side, so it never sits on a comic.
         <p className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[8.5rem] left-3 z-30 flex h-11 items-center text-left text-[12.5px] leading-tight text-accent" role="status">
           {notice}
@@ -1165,7 +1236,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
 
       {editOpen && !boardOpen && page?.status === "ready" && <MarkLayer getRect={sheetRect} marks={marks} onChange={setMarks} quiet={page.kind === "page"} />}
       {editOpen && !boardOpen && comic && page?.status === "ready" && page.kind === "page" && <LetterLayer getRect={sheetRect} comic={comic} page={page} />}
-      {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} hint={!touring} />}
+      {mounted && !editOpen && <HeroLayer getStage={getStage} session={session} hero={hero} suited={suited} hint={!touring} onPick={follow} />}
 
       {indexOpen && !reading && (
         <div className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-stage px-4 pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.5rem)] pb-16 sm:px-7">
