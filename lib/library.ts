@@ -22,6 +22,7 @@ import type { Comic, ComicPage, PageUrls } from "./types";
 
 const ID_RE = COMIC_ID;
 const INDEX = "comics/index.json";
+const INDEX_ATTEMPTS = 8;
 
 export class NotFoundError extends Error {}
 
@@ -60,7 +61,7 @@ async function readIndex() {
 
 /** Read-modify-write the index; retried if another request wrote it first. */
 async function changeIndex(change: (entries: IndexEntry[]) => IndexEntry[]): Promise<void> {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 0; attempt < INDEX_ATTEMPTS; attempt += 1) {
     const current = await readIndex();
     try {
       // (With no index yet the version is empty, which asks for "only if still not there".)
@@ -69,7 +70,9 @@ async function changeIndex(change: (entries: IndexEntry[]) => IndexEntry[]): Pro
       return;
     } catch (error) {
       if (!(error instanceof WriteConflictError)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+      // Two comics started together ("Both") write at the same moment: a little
+      // randomness keeps them from colliding again on the next try.
+      await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1) + Math.random() * 150));
     }
   }
   throw new Error("The library is busy. Try again in a moment.");

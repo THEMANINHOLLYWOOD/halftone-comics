@@ -9,7 +9,7 @@
 // cache, and records that change while a comic is drawn must be read fresh.
 // Sheets reach browsers through /api/files, which the CDN caches for good.
 
-import { del, get, put } from "@vercel/blob";
+import { BlobPreconditionFailedError, del, get, put } from "@vercel/blob";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -124,9 +124,17 @@ export async function writeJson(p: string, data: unknown, options: { ifMatch?: s
       ...(options.ifMatch ? { ifMatch: options.ifMatch } : {}),
     });
   } catch (error) {
-    if ((error as Error)?.name === "BlobPreconditionFailedError") throw new WriteConflictError(p);
+    // Blob's error classes leave `name` as "Error", so the class is what tells.
+    if (isPreconditionFailed(error)) throw new WriteConflictError(p);
     throw error;
   }
+}
+
+/** Blob's answer when `ifMatch` no longer matches: someone else wrote first. */
+export function isPreconditionFailed(error: unknown): boolean {
+  if (error instanceof BlobPreconditionFailedError) return true;
+  // A second copy of the package would fail `instanceof`; its message still says so.
+  return error instanceof Error && /precondition failed/i.test(error.message);
 }
 
 // ---- files ---------------------------------------------------------------
