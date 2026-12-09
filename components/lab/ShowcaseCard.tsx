@@ -16,7 +16,7 @@ export function ShowcaseCard({ s, example, src, loading, onTry, index }: { s: Sh
   const href = tryLink(s, src);
   return (
     <article className="overflow-hidden rounded-3xl bg-white ring-1 ring-line">
-      {!s.noExample && (
+      {(!s.noExample || s.sameExampleAs) && (
         <div className={`relative aspect-[4/3] w-full overflow-hidden ${cover ? checker : "bg-stage"}`}>
           {cover ? (
             layers.length > 1 ? (

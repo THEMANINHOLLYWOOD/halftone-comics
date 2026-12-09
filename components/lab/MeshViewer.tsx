@@ -72,7 +72,7 @@ export function MeshViewer({ color, depth, normal }: { color: string; depth: str
     try {
       renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio < 2, alpha: true, powerPreference: "high-performance" });
     } catch {
-      queueMicrotask(() => setError("This browser can't show 3D. Try Tilt instead."));
+      queueMicrotask(() => setError("This browser has 3D turned off. Turn on hardware acceleration, or open it on your phone."));
       return;
     }
     renderer.domElement.addEventListener("webglcontextlost", (e) => {
