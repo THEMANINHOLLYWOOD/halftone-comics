@@ -117,6 +117,7 @@ export function Playground() {
   const [sheet, setSheet] = useState<null | "ideas" | "style">(null);
   const [studio3d, setStudio3d] = useState(false);
   const mark = useRef<MarkHandle>(null);
+  const toolRowRef = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const refFile = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
@@ -308,6 +309,14 @@ export function Playground() {
   };
 
   const toolRow = LAB_TOOLS.filter((t) => !t.hidden);
+  // Keep the picked tool's chip in view, e.g. after a link like ?tool=glass on a phone.
+  useEffect(() => {
+    const row = toolRowRef.current;
+    const b = row?.querySelector<HTMLElement>("[data-on]");
+    if (!row || !b) return;
+    const left = b.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + b.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollTo({ left: Math.max(0, left - 24), behavior: "smooth" });
+  }, [tool]);
   const styleOn = palette.length > 0 || !!font;
 
   return (
@@ -489,11 +498,11 @@ export function Playground() {
         </div>
 
         {/* Tool */}
-        <div className={`-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 ${noBar}`}>
+        <div ref={toolRowRef} className={`-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 ${noBar}`}>
           {toolRow.map((t) => {
             const usable = pick === "both" ? t.models.includes("nano") && t.models.includes("sunburst") : t.models.includes(pick);
             return (
-              <button key={t.key} type="button" onClick={() => chooseTool(t.key)} className={`${chip} ${tool === t.key ? on : off} ${usable ? "" : "opacity-50"}`} title={t.line}>
+              <button key={t.key} type="button" data-on={tool === t.key || undefined} onClick={() => chooseTool(t.key)} className={`${chip} ${tool === t.key ? on : off} ${usable ? "" : "opacity-50"}`} title={t.line}>
                 {t.name}
               </button>
             );
