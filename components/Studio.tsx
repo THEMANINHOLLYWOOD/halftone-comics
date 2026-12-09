@@ -286,10 +286,13 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     else setShelfFace(shelfFace === 0 ? 1 : 0);
   };
 
-  /** `closed`: leave it shut on its cover (the editor starts there) instead of swinging it open. */
-  const open = (target: Comic, push = true, closed = false) => {
+  /**
+   * `closed`: leave it shut on its cover (the editor starts there) instead of swinging it open.
+   * `straight`: skip the bag (it was already seen in the phone feed, so it opens at once).
+   */
+  const open = (target: Comic, push = true, closed = false, straight = false) => {
     // Still in its bag: peel the seal first; the comic opens once it has slid out.
-    if (stage.current?.isSealed(target.id)) {
+    if (!straight && stage.current?.isSealed(target.id)) {
       setOpenAfterSeal(target.id);
       setSelectedId(target.id);
       stage.current.breakSeal(target.id);
@@ -696,7 +699,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
       if (edit) setEditing(true);
       return;
     }
-    open(target, true, edit);
+    open(target, true, edit, true);
     setLeaf(Math.floor(at / 2));
     setLeafFace((at % 2) as 0 | 1);
     if (layout === "spread") pickSide(at % 2 === 0 ? 1 : 0);
