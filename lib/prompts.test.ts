@@ -11,6 +11,8 @@ import {
   scriptRequest,
   scriptSchema,
   scriptSystem,
+  dynamic,
+  promptStyle,
   sharePrompt,
 } from "./prompts";
 import { SHOT_ANGLES, SHOT_SIZES } from "./shots";
@@ -104,7 +106,7 @@ test("the writer is given the film grammar in plain words", () => {
   expect(rules).toMatch(/what the person asked for comes first/i);
   // And the rules that were already there still stand.
   expect(rules).toMatch(/stay faithful to the source material/i);
-  expect(rules).toMatch(/at most two balloons per panel/i);
+  expect(rules).toMatch(/never more than two/i);
   expect(rules).toMatch(/no existing comic characters/i);
 });
 
@@ -193,4 +195,28 @@ test("the artist is told how to use a real photograph of the place", () => {
   expect(note).toMatch(/time of day, weather and season come from the script/i);
   expect(note).toMatch(/Never paste, trace or collage a photograph/);
   expect(referenceNote(false, false, true)).not.toMatch(/PLACE/);
+});
+
+test("v2 tells the story in pictures; v1 is kept whole for rollback", () => {
+  const range = { min: 4, max: 4 };
+  const v2 = scriptSystem(getEra("prestige"), range, false, "v2");
+  expect(v2).toMatch(/at least half of all panels carry no words/i);
+  expect(v2).toMatch(/dialogue only when it moves the story/i);
+  expect(v2).toMatch(/visual motif/i);
+  expect(v2).not.toMatch(/at most 14 words per balloon/);
+  const v1 = scriptSystem(getEra("prestige"), range, false, "v1");
+  expect(v1).toMatch(/at most two balloons per panel, at most 14 words per balloon/);
+  expect(v1).not.toMatch(/HOW THIS BOOK TELLS ITS STORY/);
+  expect(dynamic("v1")).toMatch(/greatest comic book art of all time/);
+  expect(dynamic("v2")).toMatch(/negative space/);
+});
+
+test("the switch reads COMIC_PROMPT_STYLE, and defaults to v2", () => {
+  const was = process.env.COMIC_PROMPT_STYLE;
+  delete process.env.COMIC_PROMPT_STYLE;
+  expect(promptStyle()).toBe("v2");
+  process.env.COMIC_PROMPT_STYLE = "v1";
+  expect(promptStyle()).toBe("v1");
+  if (was === undefined) delete process.env.COMIC_PROMPT_STYLE;
+  else process.env.COMIC_PROMPT_STYLE = was;
 });

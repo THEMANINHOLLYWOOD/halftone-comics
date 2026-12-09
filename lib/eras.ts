@@ -35,6 +35,18 @@ export const ERAS: Era[] = [
     back: "Late-1980s back cover furniture, kept small: a slim strip along the bottom with the issue number and a little barcode box. The art is the hero, never an advertisement.",
   },
   {
+    id: "prestige",
+    name: "Prestige",
+    years: "now",
+    blurb: "Graphic shapes, deep shadow, one accent colour, few words.",
+    swatch: ["#14161c", "#d8cbb4", "#c4352b"],
+    art: "Acclaimed present-day prestige comic art. Bold graphic compositions built from big shapes of black and strong silhouettes, chiaroscuro light that comes from something in the scene, generous negative space. Textured hand-inked line with a living brush edge, dry-brush and scratchy hatching in the shadows, expressive faces that act with the eyes. Colour as mood: a restrained, muted palette where each scene is ruled by one colour of light (sodium orange, cold blue, bruised violet, bone white) and one saturated accent colour marks what matters. Subtle paper and ink texture, no glossy airbrushing, no plastic digital shine.",
+    print: "Printed on heavy uncoated matte stock in a prestige format: deep rich blacks, a faint tooth of paper texture in the light areas, colours slightly soft and inky, full bleed.",
+    lettering: "Sparse, clean mixed-case comic lettering in small white balloons with thin outlines, set where they cover no faces; captions as narrow borderless boxes in a muted tone with small elegant type; sound effects rare, hand-drawn and woven into the art.",
+    cover: "Prestige-format cover: a small, elegant masthead at the top in refined capitals, the issue number in tiny type in a top corner, and a small barcode box at bottom left. One bold, graphic, poster-like image with a strong silhouette and lots of negative space carries the whole cover.",
+    back: "A prestige back cover: one quiet, graphic image from the story in the same palette, with a single short line of small type and a small barcode box at the bottom.",
+  },
+  {
     id: "golden",
     name: "Golden Age",
     years: "1938–55",
@@ -156,7 +168,8 @@ export const ERAS: Era[] = [
   },
 ];
 
-export const DEFAULT_ERA = "newsstand";
+// New comics start in Prestige; ERAS[0] stays the fallback for an unknown id.
+export const DEFAULT_ERA = "prestige";
 
 export function getEra(id: string | undefined): Era {
   return ERAS.find((e) => e.id === id) ?? ERAS[0];
