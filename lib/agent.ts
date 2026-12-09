@@ -125,7 +125,7 @@ export function agentSystem(context: AgentContext): string {
     '- style: make a new style everyone can use. name = 1 to 3 words, look = a vivid description of how it is drawn, coloured and printed. To make a comic in it in the same answer, give that make style "new".',
     "- go: move around. to = gallery (all comics), shelf, people (who is here), tour (a walkthrough of the site), details (the full editor: panels, words, layers), maker (the detailed make form), next or prev (page), comic (open one: give its id in comic), read (open the comic in front as a book), edit (start changing the comic in view), share.",
     "Only take actions they asked for or plainly want. A question gets an answer and no action. Never invent ids.",
-    "Making comics and redrawing use image credits: the site asks them before new comics start, so just propose them; say in the reply what you set up.",
+    "Making comics and redrawing use image credits: the site shows each new comic as a card with a Make button, so propose them as actions and say in the reply that they are ready below to press Make (never that they are made or started). Whenever the reply talks about comics you set up, the actions must hold one make for each.",
     "suggestions: exactly three short next steps they would most likely want now, written as their own request (each is sent as their message when tapped), up to five words each, different from each other and fitting where they are.",
   ]
     .filter(Boolean)
@@ -236,6 +236,17 @@ export function readPlan(raw: unknown, context: AgentContext): AgentPlan {
   return { reply, actions, suggestions };
 }
 
+/** They asked for something to be made or changed (as opposed to a question). */
+export function asksForWork(text: string): boolean {
+  return /\b(make|makes|making|create|draw|redraw|start|generate|give me|do|turn|change|fix|add|try|restyle|remake|again|another|new)\b/i.test(text);
+}
+
+/** The answer talks about work it set up, but carries no steps: worth asking again. */
+export function emptyPromise(plan: AgentPlan, said: string): boolean {
+  if (plan.actions.length) return false;
+  return asksForWork(said) && /\b(set up|setting up|made|making|created|creating|ready|started|starting|drawing|here (is|are))\b/i.test(plan.reply);
+}
+
 /** When the model cannot be reached: changing a page, what they typed is the change; anywhere else, it is a comic to make. */
 export function fallbackPlan(text: string, context: AgentContext): AgentPlan {
   const said = text.trim();
@@ -245,9 +256,15 @@ export function fallbackPlan(text: string, context: AgentContext): AgentPlan {
   }
   if (!said && !context.files.length) return { reply: "What should we make?", actions: [], suggestions: defaultSuggestions(context) };
   const style = context.styles.find((s) => s.id === "prestige")?.id ?? context.styles[0]?.id ?? "prestige";
+  // "One in Prestige, one in Noir": a comic for each style they named.
+  const lower = said.toLowerCase();
+  const named = context.styles.filter((s) => s.name.length > 2 && lower.includes(s.name.toLowerCase())).slice(0, MAX_MAKES);
+  const styles = named.length ? named.map((s) => s.id) : [style];
+  const idea = said.slice(0, 4000);
+  const many = styles.length > 1;
   return {
-    reply: "Here is a comic from that. Press Make when you are ready.",
-    actions: [{ type: "make", idea: said.slice(0, 4000), style, pages: 4 }],
+    reply: many ? `Here are ${styles.length} comics from that, ready below. Press Make when you are ready.` : "Here is a comic from that, ready below. Press Make when you are ready.",
+    actions: styles.map((id) => ({ type: "make" as const, idea: many ? `${idea} (tell a story of its own, different from the others)` : idea, style: id, pages: 4 })),
     suggestions: ["Make it 6 pages", "Try a different style", "Make 3 versions"],
   };
 }

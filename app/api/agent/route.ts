@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { agentPrompt, agentSystem, AGENT_SCHEMA, fallbackPlan, readPlan, type AgentContext, type AgentTurn } from "@/lib/agent";
+import { agentPrompt, agentSystem, AGENT_SCHEMA, emptyPromise, fallbackPlan, readPlan, type AgentContext, type AgentPlan, type AgentTurn } from "@/lib/agent";
 import { apiKey, askJson, MODELS } from "@/lib/gemini";
 
 export const maxDuration = 60;
@@ -49,14 +49,23 @@ export async function POST(request: Request) {
   if (!apiKey()) return NextResponse.json(fallbackPlan(last, context));
   try {
     const [hydrogen, flash, lite] = MODELS.text;
-    const raw = await askJson({
-      system: agentSystem(context),
-      prompt: agentPrompt(turns),
-      schema: AGENT_SCHEMA,
-      timeoutMs: 22_000,
-      models: [flash, lite, hydrogen].filter(Boolean),
-    });
-    return NextResponse.json(readPlan(raw, context));
+    const models = [flash, lite, hydrogen].filter(Boolean);
+    let plan: AgentPlan | null = null;
+    // Models now and then describe the comics they set up and forget to list
+    // them; ask once more, firmly, before answering with an empty promise.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const raw = await askJson({
+        system: agentSystem(context) + (attempt ? "\nYour last answer described work but listed no actions. List every action now." : ""),
+        prompt: agentPrompt(turns),
+        schema: AGENT_SCHEMA,
+        timeoutMs: attempt ? 16_000 : 22_000,
+        models,
+      });
+      plan = readPlan(raw, context);
+      if (!emptyPromise(plan, last)) break;
+    }
+    if (plan && emptyPromise(plan, last)) return NextResponse.json(fallbackPlan(last, context));
+    return NextResponse.json(plan ?? fallbackPlan(last, context));
   } catch (error) {
     console.warn("[agent] falling back:", (error as Error)?.message ?? error);
     return NextResponse.json(fallbackPlan(last, context));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentPrompt, agentSystem, defaultSuggestions, fallbackPlan, MAX_MAKES, needsGo, pickStyle, readPlan, type AgentContext } from "./agent";
+import { agentPrompt, agentSystem, defaultSuggestions, emptyPromise, fallbackPlan, MAX_MAKES, needsGo, pickStyle, readPlan, type AgentContext } from "./agent";
 import { cleanStyle, isUserStyleId, styleIdFor, styleOf } from "./style-shape";
 
 const styles = [
@@ -79,6 +79,15 @@ describe("the studio chat", () => {
     expect(fallbackPlan("make the hat red", editing).actions).toEqual([{ type: "edit", note: "make the hat red" }]);
     expect(fallbackPlan("a cat who runs a bakery", shelf).actions[0]).toMatchObject({ type: "make", style: "prestige", pages: 4 });
     expect(fallbackPlan("  ", shelf).actions).toEqual([]);
+    const several = fallbackPlan("make 3 comics, one Prestige and one Golden Age", shelf).actions;
+    expect(several.map((a) => a.type === "make" && a.style)).toEqual(["prestige", "golden"]);
+  });
+
+  it("asks again when the answer promises comics but lists none", () => {
+    const ask = "make 3 different comics, one in Prestige, one in Golden Age";
+    expect(emptyPromise({ reply: "I set up three new comics for you.", actions: [], suggestions: [] }, ask)).toBe(true);
+    expect(emptyPromise({ reply: "Three comics are ready below.", actions: [{ type: "make", idea: "x", style: "prestige", pages: 4 }], suggestions: [] }, ask)).toBe(false);
+    expect(emptyPromise({ reply: "Prestige is a painted, moody look.", actions: [], suggestions: [] }, "what is prestige?")).toBe(false);
   });
 
   it("tells the model where they are and keeps the talk short", () => {

@@ -71,6 +71,14 @@ interface Props {
   onGo(to: GoTo, comic?: string): void;
 }
 
+/** Big first taps for an empty chat: no typing needed. */
+const STARTERS: { mark: string; label: string; ask?: string }[] = [
+  { mark: "✦", label: "Surprise me", ask: "Surprise me with a fun comic" },
+  { mark: "▦", label: "3 comics, 3 styles", ask: "Make 3 different comics, one in Prestige, one in Golden Age, one in Noir, each with its own story" },
+  { mark: "◐", label: "Make my own style", ask: "Help me make my own style" },
+  { mark: "↑", label: "From a photo, video or script" },
+];
+
 let ids = 0;
 const nextId = () => (ids += 1);
 
@@ -248,7 +256,7 @@ export function Agent({ ref, panelRef, ...props }: Props) {
 
   const greeting = useMemo(() => {
     const hi = props.name ? `Hi ${props.name}!` : "Hi!";
-    if (where === "editing") return `What should change on ${props.pageLabel?.toLowerCase() ?? "this page"}? Circle anything on the page, then tell me.`;
+    if (where === "editing") return `What should change on ${props.pageLabel ? `the ${props.pageLabel.toLowerCase()}` : "this page"}? Tell me in your own words.`;
     if (where === "reading" && comic) return `${hi} Ask me anything about "${comic.title}", or tell me what to make next.`;
     return `${hi} Tell me what to make, or tap an idea below. A few words is enough.`;
   }, [props.name, where, comic, props.pageLabel]);
@@ -502,6 +510,24 @@ export function Agent({ ref, panelRef, ...props }: Props) {
           </div>
         )}
         <p className="max-w-[92%] rounded-2xl rounded-tl-md bg-stage px-3.5 py-2.5 text-[15.5px] leading-snug">{greeting}</p>
+        {!editing && messages.length === 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {STARTERS.map((s) => (
+              <button
+                key={s.label}
+                type="button"
+                disabled={thinking}
+                onClick={() => (s.ask ? void send(s.ask) : picker.current?.click())}
+                className="flex min-h-[76px] flex-col items-start justify-between gap-1.5 rounded-2xl border border-line bg-white p-3 text-left transition-colors hover:border-ink/50 disabled:opacity-50"
+              >
+                <span className="text-[18px] leading-none text-accent" aria-hidden>
+                  {s.mark}
+                </span>
+                <span className="text-[15px] leading-tight font-medium">{s.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {messages.map((m) =>
           m.role === "user" ? (
             <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-ink px-3.5 py-2.5 text-[15.5px] leading-snug text-paper">
@@ -572,19 +598,21 @@ export function Agent({ ref, panelRef, ...props }: Props) {
       </div>
 
       <div className="shrink-0 space-y-2 border-t border-line/70 px-3 pt-2.5 pb-3">
-        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5">
-          {chips.map((chip) => (
+        {(editing || messages.length > 0) && (
+          <div className="flex flex-wrap gap-2">
+            {chips.map((chip) => (
             <button
               key={chip}
               type="button"
               disabled={thinking}
               onClick={() => void send(chip)}
-              className="h-10 shrink-0 rounded-full border border-line bg-white px-3.5 text-[14px] whitespace-nowrap hover:border-ink/50 disabled:opacity-50"
+              className="min-h-10 max-w-full rounded-full border border-line bg-white px-3.5 py-1.5 text-[14px] leading-tight hover:border-ink/50 disabled:opacity-50"
             >
               {chip}
             </button>
           ))}
-        </div>
+          </div>
+        )}
         {files.list.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
             {files.list.map((f) => (

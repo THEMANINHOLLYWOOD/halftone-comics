@@ -990,7 +990,14 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         break;
       case "edit":
         setIndexOpen(false);
-        if (canEdit) startEditing();
+        if (comic && canEditComic(comic)) {
+          // Still sealed on the shelf: asking to change it opens it.
+          if (bagged) {
+            markOpened(comic.id);
+            setSealVersion((v) => v + 1);
+          }
+          startEditing();
+        }
         break;
       case "share":
         share();
@@ -1244,7 +1251,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
           comic={indexOpen ? undefined : (comic ?? undefined)}
           page={page}
           pageLabel={comic && page ? pageLabel(comic, page) : undefined}
-          editable={canEdit}
+          editable={!!comic && canEditComic(comic)}
           copying={copying}
           marks={marks}
           people={peers.map((p) => p.name).filter(Boolean)}
