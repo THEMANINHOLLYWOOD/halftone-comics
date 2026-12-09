@@ -18,6 +18,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateImage, generateText } from "ai";
 import { artistRoutes, getArtist, type Artist, type ArtistRoute } from "./artists";
+import type { Usage } from "./costs";
 import { apiKey, generateImage as geminiImage, image as geminiImagePart, isTransient, text as geminiText } from "./gemini";
 
 export interface Reference {
@@ -30,6 +31,14 @@ export interface Drawn {
   mime: string;
   artist: string;
   route: ArtistRoute;
+  /** The tokens the API said this drawing took, when it said (see ./costs.ts). */
+  usage?: Usage;
+}
+
+/** The AI SDK's usage, in the shape costs are counted in. */
+function usageOf(usage: { inputTokens?: number; outputTokens?: number } | undefined): Usage | undefined {
+  if (!usage || (usage.inputTokens === undefined && usage.outputTokens === undefined)) return undefined;
+  return { inTokens: usage.inputTokens, outTokens: usage.outputTokens };
 }
 
 export function serverKeys() {
@@ -308,7 +317,7 @@ async function viaOpenAI(artist: Artist, prompt: string, refs: Reference[], sign
     maxRetries: 0,
     abortSignal: signal,
   });
-  return { data: Buffer.from(result.image.uint8Array), mime: result.image.mediaType || "image/png" };
+  return { data: Buffer.from(result.image.uint8Array), mime: result.image.mediaType || "image/png", usage: usageOf(result.usage) };
 }
 
 async function viaGemini(artist: Artist, prompt: string, refs: Reference[], deadline: number, aspect: Aspect) {
@@ -338,7 +347,7 @@ async function viaGateway(artist: Artist, prompt: string, refs: Reference[], sig
       const said = result.text?.trim();
       throw new Error(said ? `The model answered in words instead: ${said.slice(0, 200)}` : "The model returned no image.");
     }
-    return { data: Buffer.from(file.uint8Array), mime: file.mediaType };
+    return { data: Buffer.from(file.uint8Array), mime: file.mediaType, usage: usageOf(result.usage) };
   }
   const result = await generateImage({
     model: artist.id,
@@ -347,7 +356,7 @@ async function viaGateway(artist: Artist, prompt: string, refs: Reference[], sig
     maxRetries: 0,
     abortSignal: signal,
   });
-  return { data: Buffer.from(result.image.uint8Array), mime: result.image.mediaType || "image/png" };
+  return { data: Buffer.from(result.image.uint8Array), mime: result.image.mediaType || "image/png", usage: usageOf(result.usage) };
 }
 
 /** Draw one sheet. Throws the most useful error if no route could. */

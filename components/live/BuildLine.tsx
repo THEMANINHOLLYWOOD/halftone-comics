@@ -1,11 +1,17 @@
 "use client";
 
+import { madeBy } from "@/lib/artists";
+import { pageUrl } from "@/lib/client";
 import { BUILD_STEPS, buildStage } from "@/lib/live/build";
 import { pageNumber } from "@/lib/pages";
 import type { Comic } from "@/lib/types";
 import { SuperCursor } from "./SuperCursor";
 
-/** A comic being made, shown as a little studio: five steps and the hero at work on the current one. */
+/**
+ * A comic being made, shown as a little studio: the book itself filling in,
+ * sheet by sheet as each one is drawn, the hero at work on the current one,
+ * and (where there is room) the five steps.
+ */
 export function BuildLine({ comic }: { comic: Comic }) {
   const total = comic.pages.length;
   const waiting = comic.pages.filter((p) => p.status === "pending");
@@ -16,7 +22,30 @@ export function BuildLine({ comic }: { comic: Comic }) {
   const stage = buildStage(comic.progress, done, total, name);
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-1.5" role="status" aria-live="polite">
-      <div className="flex items-end gap-2">
+      <ol className="flex items-end gap-1" aria-label={`${done} of ${total} sheets drawn`}>
+        {comic.pages.map((page, i) => {
+          const src = page.status === "ready" ? pageUrl(page, 320) : undefined;
+          const now = page.status === "pending" && i === comic.pages.findIndex((p) => p.status === "pending");
+          const by = page.status === "ready" ? madeBy(page.artist) : null;
+          return (
+            <li
+              key={page.id}
+              title={by ? `Drawn by ${by.label}` : page.status === "failed" ? "Could not be drawn" : "Waiting to be drawn"}
+              className={`relative h-[39px] w-[26px] overflow-hidden rounded-[2px] bg-white ring-1 transition-all duration-500 ${
+                page.status === "failed" ? "ring-accent" : now ? "build-now -translate-y-0.5 ring-ink" : "ring-line"
+              }`}
+            >
+              {src ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a 320px thumbnail, already small
+                <img src={src} alt="" className="build-in h-full w-full object-cover" />
+              ) : (
+                <span className={`block h-full w-full ${now ? "build-shimmer" : "bg-ink/5"}`} />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="hidden items-end gap-2 sm:flex">
         <span className="-mb-1">
           <SuperCursor hero={stage.hero} state="rest" size={36} />
         </span>
@@ -35,6 +64,7 @@ export function BuildLine({ comic }: { comic: Comic }) {
         </ol>
       </div>
       <p className="text-[12.5px]">
+        <span className="font-mono text-[10.5px] text-mute">{done}/{total} · </span>
         {stage.line}
         <span className="build-dots" aria-hidden />
       </p>

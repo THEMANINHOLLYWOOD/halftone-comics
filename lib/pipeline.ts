@@ -15,17 +15,20 @@
 import { randomUUID } from "node:crypto";
 import { privateFolder, workerKey } from "./auth";
 import { getEra } from "./eras";
-import { artistRoutes, DEFAULT_ARTIST, getArtist } from "./artists";
+import { artistRoutes, DEFAULT_ARTIST, fallbackArtist, getArtist, houseOf } from "./artists";
+import { logCost, modelId } from "./costs";
 import { drawWith, serverKeys, type Reference } from "./draw";
 import {
   BILLING_MESSAGE,
   deleteFile,
+  askJson,
   describeError,
   generateJson,
   image,
   isBillingError,
   isTransient,
   text,
+  type Meter,
   type Part,
 } from "./gemini";
 import {
@@ -132,6 +135,11 @@ const PLACE_PHOTOS_PER_COMIC = 3;
 const pad = (n: number) => String(n).padStart(2, "0");
 const jobPath = (id: string) => `${privateFolder(id)}/job.json`;
 
+/** Counts each words call for a comic as it happens (see ./costs.ts). Never waits on the count. */
+function meterFor(id: string, kind: "script" | "research"): Meter {
+  return (model, usage) => void logCost(id, { kind, model: modelId(model), usage });
+}
+
 async function readJob(id: string): Promise<Job | null> {
   return (await readJson<Job>(jobPath(id)))?.data ?? null;
 }
@@ -216,6 +224,7 @@ async function restartDrawing(
         page.error = undefined;
         page.attempts = 0;
         page.drawWith = artist;
+        page.fallback = undefined;
         page.edit = change;
       }
     }
@@ -584,7 +593,8 @@ function ideaOf(request: Job["request"]): string {
  */
 async function lookUp(id: string, job: Job, words: string, deadline: number): Promise<{ photos: Promise<ComicRef[]> }> {
   const budget = Math.min(RESEARCH_BUDGET_MS, deadline - Date.now() - SCRIPT_RESERVE_MS);
-  const found = await researchIdea(words, budget).catch(() => null);
+  const meter = meterFor(id, "research");
+  const found = await researchIdea(words, budget, { ask: (options) => askJson({ ...options, meter }) }).catch(() => null);
   if (found) console.info(`[research] ${id}: ${found.findings.length} looked up via ${found.via}`);
   job.research = mergeResearch(job.research, found);
   const have = job.refs.filter((ref) => ref.role === "place");
@@ -639,6 +649,7 @@ async function stepScript(id: string, job: Job, deadline: number) {
       system: scriptSystem(era, range, hasVideo),
       schema: scriptSchema(range, hasVideo),
       deadline,
+      meter: meterFor(id, "script"),
     }),
     job.request.single,
   );
@@ -701,6 +712,7 @@ async function stepMorePages(id: string, job: Job, deadline: number) {
       required: ["pages", "characters"],
     },
     deadline,
+    meter: meterFor(id, "script"),
   });
   const added = tidyScript({ ...script, pages: raw.pages ?? [], characters: raw.characters ?? [] }).pages;
   const known = new Set(script.characters.map((c) => c.name.toLowerCase()));
@@ -899,15 +911,43 @@ async function drawOne(id: string, job: Job, pageId: string, deadline: number): 
   } catch (error) {
     const blocked = isBillingError(error) || (error as Error)?.name === "ArtistUnavailableError";
     const message = drawFailure(error);
+    let tried = "";
+    let switched: string | null = null;
     await updateComic(id, (c) => {
       const page = c.pages.find((p) => p.id === pageId);
       if (!page) return;
+      tried = page.drawWith ?? c.artist ?? DEFAULT_ARTIST;
       page.attempts = (page.attempts ?? 0) + 1;
       // Rate limits and timeouts get another go in the next batch.
       if (!blocked && isTransient(error) && page.attempts < MAX_ATTEMPTS) return;
+      // That model cannot draw it: the other house draws it instead, once, and the page says so.
+      const other = page.fallback ? null : fallbackArtist(tried, serverKeys());
+      if (other) {
+        switched = other;
+        const moveOver = (p: ComicPage) => {
+          p.fallback = { from: tried, reason: message };
+          p.drawWith = other;
+          p.attempts = 0;
+          p.status = "pending";
+          p.error = undefined;
+        };
+        moveOver(page);
+        // A model that cannot draw here at all will not draw the rest either: they move over too.
+        if (blocked) {
+          for (const rest of c.pages) {
+            if (rest.status === "pending" && !rest.fallback && houseOf(rest.drawWith ?? c.artist) === houseOf(tried)) moveOver(rest);
+          }
+        }
+        return;
+      }
       page.status = "failed";
       page.error = message;
     });
+    if (tried) await logCost(id, { kind: "sheet", model: tried, page: pageId, failed: true });
+    if (switched) {
+      console.warn(`[fallback] ${id}/${pageId}: ${tried} could not draw it, ${switched} will (${message})`);
+      return "ok";
+    }
     return blocked ? `blocked:${message}` : "failed";
   }
 }
@@ -1015,6 +1055,7 @@ async function drawPage(id: string, job: Job, pageId: string, deadline: number):
 
   const drawn = await drawWith(artist.id, { prompt, refs: kept, deadline });
   const rev = (page.rev ?? 0) + 1;
+  await logCost(id, { kind: "sheet", model: drawn.artist, page: pageId, rev, refs: kept.length, usage: drawn.usage });
   const urls = await saveSheet(id, page, rev, drawn.data, drawn.mime);
   await updateComic(id, (c) => {
     const target = c.pages.find((p) => p.id === pageId);
@@ -1048,13 +1089,17 @@ async function drawShare(id: string, deadline: number): Promise<void> {
       ? [{ label: "COVER — the finished front cover of this comic", data: await toJpeg(bytes, 1024) }]
       : [];
     const research = (await readJob(id))?.research;
-    const drawn = await drawWith(shareArtist(comic, serverKeys()), {
-      prompt: sharePrompt(comic.script, getEra(comic.era), comic.issue ?? 1, placeNote(research)),
-      refs,
-      deadline,
-      aspect: "landscape",
+    const poster = { prompt: sharePrompt(comic.script, getEra(comic.era), comic.issue ?? 1, placeNote(research)), refs, deadline, aspect: "landscape" as const };
+    const first = shareArtist(comic, serverKeys());
+    const drawn = await drawWith(first, poster).catch(async (error) => {
+      // The poster is never worth failing over: the other house paints it if this one cannot.
+      const other = fallbackArtist(first, serverKeys());
+      if (!other || isTransient(error)) throw error;
+      await logCost(id, { kind: "poster", model: first, failed: true });
+      return drawWith(other, poster);
     });
     const rev = (comic.share?.rev ?? 0) + 1;
+    await logCost(id, { kind: "poster", model: drawn.artist, rev, refs: refs.length, usage: drawn.usage });
     const url = await saveShareImage(id, rev, drawn.data);
     await updateComic(id, (c) => {
       c.share = { status: "ready", url, rev, artist: drawn.artist };

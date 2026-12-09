@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { logCost, modelId } from "@/lib/costs";
 import { apiKey, describeError, image, seeJson, text } from "@/lib/gemini";
 import { fail } from "@/lib/http";
 import { LETTERS_SCHEMA, LETTERS_SYSTEM, lettersPrompt, readMap, type LetterMap } from "@/lib/letters";
@@ -37,12 +38,15 @@ export async function GET(_request: Request, { params }: Context) {
     const drawing = await readBytes(`comics/${id}/${pageId}.r${page.rev}.w1280.jpg`);
     if (!drawing) return guessed();
     try {
+      const counted: Promise<void>[] = [];
       const answer = await seeJson({
         parts: [image(drawing, "image/jpeg"), text(lettersPrompt(panels))],
         system: LETTERS_SYSTEM,
         schema: LETTERS_SCHEMA,
         timeoutMs: 45_000,
+        meter: (model, usage) => void counted.push(logCost(id, { kind: "letters", model: modelId(model), page: pageId, usage })),
       });
+      await Promise.all(counted);
       const map = readMap(answer, panels);
       // An answer that found nothing is no better than a guess: do not keep it.
       if (!map.panels.some((p) => p.seen)) return guessed();

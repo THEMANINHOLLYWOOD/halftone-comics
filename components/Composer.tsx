@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { DEFAULT_ARTIST, drawnBy, getArtist, housesFor, type DrawnBy } from "@/lib/artists";
+import { drawnBy, getArtist, housesFor, type DrawnBy } from "@/lib/artists";
 import { useAttachments, type Attachment } from "@/lib/attachments";
 import { api } from "@/lib/client";
 import {
@@ -101,9 +101,11 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
   const [drag, setDrag] = useState<{ key: string; x: number; y: number; over: string | null } | null>(null);
   const { admin } = useSession();
   /** Admin only: the models to draw with; more than one makes one comic per model. */
-  const [models, setModels] = useState<string[]>([DEFAULT_ARTIST]);
+  const [models, setModels] = useState<string[]>(() => drawnBy("both"));
   /** Everyone: which house draws it, or both (two comics at once, one from each). */
-  const [by, setBy] = useState<DrawnBy>("openai");
+  const [by, setBy] = useState<DrawnBy>("both");
+  /** On a phone: the page-by-page board, links and the full model list, folded away until asked for. */
+  const [extra, setExtra] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -392,7 +394,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
             </button>
           </header>
 
-          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pt-1 pb-6 sm:px-7">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 pt-1 pb-5 sm:space-y-6 sm:px-7 sm:pb-6">
             <div>
               <input
                 ref={titleBox}
@@ -408,17 +410,17 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                 placeholder="Title"
                 aria-label="Title"
                 maxLength={60}
-                className="w-full bg-transparent font-display text-[34px] leading-[1.05] uppercase tracking-wide outline-none placeholder:text-ink/20 sm:text-[44px]"
+                className="w-full bg-transparent font-display text-[30px] leading-[1.05] uppercase tracking-wide outline-none placeholder:text-ink/20 sm:text-[44px]"
               />
               <GrowingText
                 ref={storyBox}
                 value={story}
                 onChange={setStory}
                 rows={3}
-                maxHeight={300}
+                maxHeight={220}
                 maxLength={20000}
                 aria-label="Story"
-                placeholder="Tell the story. Who is in it, what happens, how it ends. Write as much as you like, or leave it empty and let your photos speak."
+                placeholder="Tell the story: who is in it, what happens, how it ends. Or skip it and let your photos speak."
                 className="mt-2 w-full bg-transparent text-base leading-relaxed outline-none placeholder:text-mute sm:text-[15.5px]"
               />
             </div>
@@ -427,7 +429,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
               <div className="flex items-baseline justify-between gap-3">
                 <span className={quiet}>Photos and files</span>
                 {files.list.some((a) => a.preview) && (
-                  <span className="text-[12px] text-mute">
+                  <span className={`text-[12px] text-mute ${extra || held ? "" : "max-sm:hidden"}`}>
                     {held ? "Now tap the page it goes on." : "Drag a photo onto a page, or tap it and then the page."}
                   </span>
                 )}
@@ -439,7 +441,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                     pickFor.current = null;
                     picker.current?.click();
                   }}
-                  className="flex h-16 items-center gap-2 rounded-xl border border-dashed border-line px-4 text-[13.5px] text-mute hover:border-ink hover:text-ink"
+                  className="flex h-14 items-center gap-2 rounded-xl border border-dashed border-line px-4 text-[13.5px] text-mute hover:border-ink hover:text-ink sm:h-16"
                 >
                   <IconPlus size={18} />
                   {files.list.length ? "Add more" : "Add photos, video or files"}
@@ -454,7 +456,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                       disabled={!a.preview}
                       onPointerDown={(event) => a.preview && startDrag(event, a.key)}
                       onClick={() => setHeld((now) => (now === a.key ? null : a.key))}
-                      className={`relative block h-16 w-16 touch-manipulation overflow-hidden rounded-xl bg-ink/5 ring-1 transition-transform disabled:cursor-default ${
+                      className={`relative block h-14 w-14 touch-manipulation sm:h-16 sm:w-16 overflow-hidden rounded-xl bg-ink/5 ring-1 transition-transform disabled:cursor-default ${
                         a.error ? "ring-accent" : held === a.key ? "scale-95 ring-2 ring-ink" : "ring-line"
                       } ${drag?.key === a.key ? "opacity-40" : ""}`}
                     >
@@ -492,7 +494,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
               )}
             </div>
 
-            <div>
+            <div className={extra || held ? "" : "max-sm:hidden"}>
               <div className="flex items-baseline justify-between gap-3">
                 <span className={quiet}>
                   The book · {count} page{count === 1 ? "" : "s"}
@@ -523,7 +525,7 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
               )}
             </div>
 
-            <div className="grid gap-6 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] sm:gap-6">
               <div className="min-w-0">
                 <span className={quiet}>Style · {chosen.years}</span>
                 <div className="-mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
@@ -544,10 +546,10 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
                     </button>
                   ))}
                 </div>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-mute">{chosen.blurb}</p>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-mute max-sm:hidden">{chosen.blurb}</p>
               </div>
 
-              <div className="min-w-0">
+              <div className={`min-w-0 ${extra ? "" : "max-sm:hidden"}`}>
                 <span className={quiet}>Links</span>
                 <form
                   className="mt-2"
@@ -585,39 +587,59 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
               </div>
             </div>
 
-            {!admin && houses.length === 2 && (
-              <div>
-                <span className={quiet}>Drawn by</span>
-                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Who draws it">
-                  {[...houses.map((h) => ({ key: h.key as DrawnBy, name: h.name, hint: getArtist(h.artist).name })), { key: "both" as DrawnBy, name: "Both", hint: "Two comics at once, one from each" }].map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      aria-pressed={by === option.key}
-                      title={option.hint}
-                      onClick={() => setBy(option.key)}
-                      className={`h-10 rounded-full border px-4 text-[13px] transition-colors ${by === option.key ? "border-ink bg-white" : "border-line hover:border-mute"}`}
-                    >
-                      {option.name}
-                    </button>
-                  ))}
+            {houses.length === 2 && (
+              <div className="flex items-center gap-3">
+                <span className={`${quiet} shrink-0`}>Drawn by</span>
+                <div className="flex min-w-0 flex-1 rounded-full bg-ink/5 p-0.5 sm:max-w-sm" role="group" aria-label="Who draws it">
+                  {[...houses.map((h) => ({ key: h.key as DrawnBy, name: h.name, hint: getArtist(h.artist).name })), { key: "both" as DrawnBy, name: "Both", hint: "Two comics at once, one from each" }].map((option) => {
+                    const on = admin ? sameModels(models, drawnBy(option.key)) : by === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        aria-pressed={on}
+                        title={option.hint}
+                        onClick={() => {
+                          setBy(option.key);
+                          if (admin) setModels(drawnBy(option.key));
+                        }}
+                        className={`h-9 min-w-0 flex-1 rounded-full px-2 text-[13px] transition-colors ${on ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-mute hover:text-ink"}`}
+                      >
+                        {option.name}
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="mt-1.5 text-[12.5px] leading-snug text-mute">
-                  {by === "both"
-                    ? "Two comics are made at the same time from the same story, each written and drawn by its own run: one by OpenAI, one by Google."
-                    : `${getArtist(drawnBy(by)[0]).name}. Pick Both to get one from each and compare.`}
-                </p>
               </div>
+            )}
+            {houses.length === 2 && !admin && (
+              <p className="-mt-2 text-[12.5px] leading-snug text-mute max-sm:hidden">
+                {by === "both"
+                  ? "Two comics are made at the same time from the same story, one drawn by OpenAI and one by Google."
+                  : `${getArtist(drawnBy(by)[0]).name}. Pick Both to get one from each and compare.`}
+              </p>
             )}
 
             {admin && (
-              <div>
+              <div className={extra ? "" : "max-sm:hidden"}>
                 <span className={quiet}>Models · admin{models.length > 1 ? ` · ${models.length} comics` : ""}</span>
                 <div className="mt-2">
                   <AdminModels value={models} onChange={setModels} />
                 </div>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setExtra((v) => !v)}
+              aria-expanded={extra}
+              className={`${quiet} -mt-1 flex h-9 items-center gap-1.5 text-mute hover:text-ink sm:hidden`}
+            >
+              {extra ? "Fewer options" : admin ? "Pages, links and models" : "Pages and links"}
+              <span aria-hidden className={`transition-transform ${extra ? "rotate-180" : ""}`}>
+                ▾
+              </span>
+            </button>
           </div>
 
           <footer className="flex shrink-0 items-center gap-3 border-t border-line px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-4">
@@ -662,6 +684,11 @@ export function Composer({ ref, open, info, onOpen, onClose, onStarted }: Props)
       )}
     </>
   );
+}
+
+/** The same models, in any order. */
+function sameModels(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((m) => b.includes(m));
 }
 
 interface SheetCardProps {

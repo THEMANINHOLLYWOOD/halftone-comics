@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
-import { MODEL_ID } from "@/lib/artists";
+import { MODEL_ID, publicArtist } from "@/lib/artists";
 import { cleanLine, cleanPanels } from "@/lib/edits";
 import { fail, selfOrigin } from "@/lib/http";
 import { lockedOut } from "@/lib/maker";
@@ -52,8 +52,10 @@ export async function POST(request: Request, { params }: Context) {
       };
     }
     if (typeof body.back === "string") edit.back = cleanLine(body.back, 600);
-    // Only the admin picks a model; everyone else redraws with the comic's own.
-    if (typeof body.artist === "string" && MODEL_ID.test(body.artist) && (await isAdmin(request))) edit.artist = body.artist;
+    // Anyone may redraw with either house's model; only the admin may name any other.
+    const house = publicArtist(body.artist);
+    if (house) edit.artist = house;
+    else if (typeof body.artist === "string" && MODEL_ID.test(body.artist) && (await isAdmin(request))) edit.artist = body.artist;
 
     const { comic, token } = await editPage(id, pageId, selfOrigin(request), edit);
     after(() => runJob(id, token));

@@ -46,3 +46,24 @@ test("a house is offered only when this server holds its key", () => {
   expect(housesFor({ openai: false, gemini: true }).map((h) => h.key)).toEqual(["google"]);
   expect(housesFor({ openai: false, gemini: false })).toEqual([]);
 });
+
+test("a sheet's label names the house that drew it, or the maker of any other model", async () => {
+  const { madeBy, houseOf } = await import("./artists");
+  expect(madeBy("openai/gpt-image-2.6-sunburst")).toEqual({ key: "openai", label: "OpenAI" });
+  expect(madeBy("google/gemini-nano-banana-3")).toEqual({ key: "google", label: "Google" });
+  expect(madeBy("google/gemini-3-pro-image")).toEqual({ key: "google", label: "Google" });
+  expect(madeBy("bfl/flux-3-image-klein")).toEqual({ key: null, label: "Black Forest Labs" });
+  expect(madeBy(undefined)).toBeNull();
+  expect(houseOf("google/gemini-nano-banana-3")).toBe("google");
+  expect(houseOf(undefined)).toBeNull();
+});
+
+test("when one house cannot draw, the other one does, if this server reaches it", async () => {
+  const { fallbackArtist } = await import("./artists");
+  const both = { openai: true, gemini: true };
+  expect(fallbackArtist("google/gemini-nano-banana-3", both)).toBe("openai/gpt-image-2.6-sunburst");
+  expect(fallbackArtist("openai/gpt-image-2.6-sunburst", both)).toBe("google/gemini-nano-banana-3");
+  expect(fallbackArtist("google/gemini-3-pro-image", both)).toBe("openai/gpt-image-2.6-sunburst");
+  expect(fallbackArtist("openai/gpt-image-2.6-sunburst", { openai: true, gemini: false })).toBeNull();
+  expect(fallbackArtist("bfl/flux-3-image-klein", both)).toBeNull();
+});

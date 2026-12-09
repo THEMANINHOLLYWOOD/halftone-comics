@@ -13,6 +13,7 @@ import {
   shelfSheets,
   type SheetWidth,
 } from "@/lib/client";
+import { madeBy } from "@/lib/artists";
 import { getEra } from "@/lib/eras";
 import { isMade, isOpened, keyFor, markOpened } from "@/lib/local";
 import { STORAGE_PAUSED } from "@/lib/outage";
@@ -36,6 +37,8 @@ import { AccountLine } from "./AccountLine";
 import { HeroLayer } from "./live/HeroLayer";
 import { PresenceStack } from "./live/PresenceStack";
 import { Composer, type ComposerHandle } from "./Composer";
+import { CostsPanel } from "./CostsPanel";
+import { Feed } from "./Feed";
 import { NewsSlip } from "./NewsSlip";
 import { Board } from "./board/Board";
 import { EditPanel } from "./EditPanel";
@@ -81,6 +84,8 @@ function sheetWidthNow(): SheetWidth {
 
 /** Wide enough for the editor to sit beside the comic instead of rising over it. */
 const DOCK_FROM = 900;
+/** Below this width the shelf is a feed: every comic on one page (see ./Feed.tsx). */
+const FEED_BELOW = 640;
 const DOCK_WIDTH = 400;
 
 /** Live height of an element, for laying the stage out around it. */
@@ -108,6 +113,8 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const [leafFace, setLeafFace] = useState<0 | 1>(0);
   const [composing, setComposing] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
+  /** Admin only: what each comic cost to make. */
+  const [costsOpen, setCostsOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -130,6 +137,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const getStage = useCallback(() => stage.current, []);
   // Heroes are chosen on the device, so they only appear once the page is running there.
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const phone = useSyncExternalStore(subscribeResize, () => window.innerWidth < FEED_BELOW, () => false);
   // Every tab is someone in the room: a session for this tab, and a hero (the one this device remembers, else one dealt on arrival).
   const session = useSyncExternalStore(noSubscribe, tabSession, () => "");
   const dealt = useSyncExternalStore(noSubscribe, arrivalHero, () => "volt" as HeroId);
@@ -214,6 +222,9 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
   const bagged = !!comic && sealVersion >= 0 && comic.status === "ready" && !isOpened(comic.id) && !isMade(comic.id);
   const canEdit = !!comic && !!page && comic.collection === "new" && !!comic.canRedraw && !bagged;
   const editOpen = editing && canEdit;
+  // On a phone the shelf is the feed; the book (and the editor) open over it and close back to it.
+  const feedShown = mounted && phone && !reading && !editOpen && !boardOpen && !indexOpen && visible.length > 0;
+  const canEditComic = (c: Comic) => c.collection === "new" && !!c.canRedraw;
   // Whoever made a comic holds its key on their device (see lib/local.ts); the admin may always.
   const mine = mounted && !!comic && (admin || !!keyFor(comic.id));
   // Locked by its maker, and this is someone else: what they change goes into a copy of their own.
@@ -674,6 +685,23 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
     if (layout === "spread") pickSide(at % 2 === 0 ? 1 : 0);
   };
 
+  /** From the feed: the book, opened at the page that was showing, for reading or for the editor. */
+  const openAt = (target: Comic, at: number, edit: boolean) => {
+    markOpened(target.id);
+    setSealVersion((v) => v + 1);
+    if (!target.pages.some((p) => p.kind === "page")) {
+      // A single is flipped, not opened: show the side that was showing.
+      setSelectedId(target.id);
+      setShelfFace(target.pages[at]?.kind === "back" ? 1 : 0);
+      if (edit) setEditing(true);
+      return;
+    }
+    open(target, true, edit);
+    setLeaf(Math.floor(at / 2));
+    setLeafFace((at % 2) as 0 | 1);
+    if (layout === "spread") pickSide(at % 2 === 0 ? 1 : 0);
+  };
+
   const startEditing = () => {
     if (!comic) return;
     // A book is edited open, so its pages can be stepped through; it starts shut, on its cover.
@@ -893,7 +921,7 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
               onAnswer={answerInvite}
             />
           )}
-          {!reading && (comics?.length ?? 0) > 0 && (
+          {!reading && !feedShown && (comics?.length ?? 0) > 0 && (
             <button
               type="button"
               aria-pressed={indexOpen}
@@ -903,6 +931,11 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
               className={`${round} ${indexOpen ? "bg-ink/5" : ""}`}
             >
               {indexOpen ? <IconClose /> : <IconGrid />}
+            </button>
+          )}
+          {admin && !reading && (
+            <button type="button" onClick={() => setCostsOpen(true)} aria-label="What comics cost" title="What comics cost (only you see this)" className={`${round} font-mono text-[15px]`}>
+              $
             </button>
           )}
           <button
@@ -950,7 +983,30 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
         </button>
       )}
 
-      {comic && !indexOpen && !sheetUp && (
+      {feedShown && (
+        <Feed
+          comics={visible}
+          startId={selectedId}
+          onCurrent={(id) => {
+            if (id !== selectedId) setSelectedId(id);
+          }}
+          onShare={(target) =>
+            void shareComic(target).then((how) => {
+              if (how === "copied") setNotice("Link copied");
+            })
+          }
+          onEdit={(target, at) => openAt(target, at, true)}
+          canEdit={canEditComic}
+          onBook={(target, at) => openAt(target, at, false)}
+        />
+      )}
+      {feedShown && notice && (
+        <p className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] z-30 px-6 text-center text-[12.5px] text-accent" role="status">
+          {notice}
+        </p>
+      )}
+
+      {comic && !indexOpen && !sheetUp && !feedShown && (
         <SheetControls
           ref={footerRef}
           comic={comic}
@@ -1070,7 +1126,10 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
                       )}
                     </span>
                     <span className="mt-2 block truncate text-[12.5px] font-medium">{member.title}</span>
-                    <span className="block font-mono text-[10px] text-mute">{getEra(member.era).name}</span>
+                    <span className="block font-mono text-[10px] text-mute">
+                      {getEra(member.era).name}
+                      {madeBy(member.artist) && ` · ${madeBy(member.artist)!.label}`}
+                    </span>
                   </button>
                 </li>
               );
@@ -1103,6 +1162,18 @@ export function Studio({ initialId }: { initialId?: string } = {}) {
             const run = pending.run;
             setPending(null);
             guarded(run);
+          }}
+        />
+      )}
+
+      {costsOpen && admin && (
+        <CostsPanel
+          onClose={() => setCostsOpen(false)}
+          onOpen={(id) => {
+            const target = comics?.find((c) => c.id === id);
+            setCostsOpen(false);
+            setIndexOpen(false);
+            if (target) open(target);
           }}
         />
       )}

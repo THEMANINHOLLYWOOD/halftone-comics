@@ -238,3 +238,31 @@ export const ROUTE_LABEL: Record<ArtistRoute, string> = {
   gemini: "your Gemini key",
   gateway: "AI Gateway credits",
 };
+
+/**
+ * Who drew a sheet or a comic, in a word for a small label: the house when it
+ * is one of the two, otherwise the model's maker. Null when nothing says.
+ */
+export function madeBy(id: string | undefined): { key: House["key"] | null; label: string } | null {
+  if (!id) return null;
+  const maker = id.split("/")[0];
+  const house = HOUSES.find((h) => h.key === maker);
+  if (house) return { key: house.key, label: house.name };
+  return { key: null, label: getArtist(id).maker };
+}
+
+/** The house a comic or sheet was drawn by, for picking the same one again. */
+export function houseOf(id: string | undefined): House["key"] | null {
+  return madeBy(id)?.key ?? null;
+}
+
+/**
+ * The other house's model, to draw with when `tried` could not: Google's when
+ * OpenAI's failed, and the other way round. Null when `tried` is no house's,
+ * or this server cannot reach the other house.
+ */
+export function fallbackArtist(tried: string, keys: { openai: boolean; gemini: boolean }): string | null {
+  const from = houseOf(tried);
+  if (!from) return null;
+  return housesFor(keys).find((h) => h.key !== from)?.artist ?? null;
+}

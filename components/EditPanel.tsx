@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useAttachments } from "@/lib/attachments";
+import { drawnBy, houseOf, housesFor, type DrawnBy } from "@/lib/artists";
 import { api, pageLabel } from "@/lib/client";
 import { EMPTY, panelsMoved, wordsChanged as wordsDiffer, writtenFor, type Draft } from "@/lib/drafts";
 import { carryDrafts, changeDraft, changeTarget, draftKey, sendDraft, useDrafts, useScript } from "@/lib/editing";
@@ -86,6 +87,10 @@ export function EditPanel({
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [model, setModel] = useState<string[]>([]);
+  /** Which house redraws: the one that drew this sheet unless someone picks the other. */
+  const [house, setHouse] = useState<DrawnBy | null>(null);
+  /** On a phone the panel opens on one box: what should change. The words, panels and pages fold out. */
+  const [deep, setDeep] = useState(false);
   const pagePicker = useRef<HTMLInputElement>(null);
   const morePicker = useRef<HTMLInputElement>(null);
 
@@ -103,6 +108,7 @@ export function EditPanel({
     setShown(key);
     setConfirming(false);
     setError(null);
+    setHouse(null);
   }
 
   const was = writtenFor(script, comic.pages, page);
@@ -124,6 +130,12 @@ export function EditPanel({
   const setPanels = (next: ScriptPanel[]) => change({ panels: next });
   const editPanel = (index: number, patch: Partial<ScriptPanel>) => setPanels(panels.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   const cast = script?.characters.map((c) => c.name) ?? [];
+  const houses = housesFor(info.keys);
+  const own = houseOf(page?.artist ?? comic.artist) ?? houses[0]?.key ?? "openai";
+  const chosen = house ?? own;
+  // Either house's model, for anyone; with one house only, the comic's own as before.
+  const redrawWith = houses.length === 2 ? drawnBy(chosen)[0] : undefined;
+  const open = docked || deep;
 
   // On someone else's locked comic, a change goes into a copy made at that moment.
   const target = () => changeTarget(comic.id, copying);
@@ -147,7 +159,7 @@ export function EditPanel({
         copying,
         marks,
         uploads: photosReady.map((a) => a.upload).filter((u) => !!u),
-        artist: admin ? model[0] : undefined,
+        artist: admin ? model[0] : redrawWith,
       });
       for (const a of photos) files.remove(a.key);
       onClearMarks();
@@ -356,14 +368,51 @@ export function EditPanel({
                 event.target.value = "";
               }}
             />
-            {admin && (
+            {admin ? (
               <div className="mt-3">
                 <AdminModels value={model} onChange={setModel} multiple={false} />
               </div>
+            ) : (
+              houses.length === 2 && (
+                <div className="mt-3 flex items-center gap-3">
+                  <span className={`${quiet} shrink-0`}>Redraw with</span>
+                  <div className="flex flex-1 rounded-full bg-ink/5 p-0.5" role="group" aria-label="Which model redraws it">
+                    {houses.map((h) => (
+                      <button
+                        key={h.key}
+                        type="button"
+                        aria-pressed={chosen === h.key}
+                        onClick={() => setHouse(h.key)}
+                        title={h.key === own ? `${h.name} drew this page` : `Redraw with ${h.name} instead`}
+                        className={`h-8 flex-1 rounded-full px-2 text-[12.5px] transition-colors ${chosen === h.key ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-mute hover:text-ink"}`}
+                      >
+                        {h.name}
+                        {h.key === own ? " · its own" : ""}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
             )}
           </section>
         )}
 
+        {!docked && (
+          <button
+            type="button"
+            onClick={() => setDeep((v) => !v)}
+            aria-expanded={deep}
+            className={`${quiet} -mt-2 flex h-9 items-center gap-1.5 hover:text-ink`}
+          >
+            {deep ? "Just the change" : page?.kind === "page" ? "Words, panels and pages" : "Words and pages"}
+            <span aria-hidden className={`transition-transform ${deep ? "rotate-180" : ""}`}>
+              ▾
+            </span>
+          </button>
+        )}
+
+        {open && (
+          <>
         {page && !loaded && <p className="text-[13px] text-mute">Fetching the words…</p>}
 
         {page?.kind === "page" && written && (
@@ -633,6 +682,8 @@ export function EditPanel({
             </button>
           )}
         </section>
+          </>
+        )}
       </div>
 
       {page && (

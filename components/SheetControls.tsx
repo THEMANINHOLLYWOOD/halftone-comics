@@ -1,6 +1,7 @@
 "use client";
 
 import type { Ref } from "react";
+import { madeBy } from "@/lib/artists";
 import { pageLabel } from "@/lib/client";
 import { getEra } from "@/lib/eras";
 import type { Comic, ComicPage } from "@/lib/types";
@@ -52,6 +53,9 @@ export function SheetControls({ ref, ...props }: Props) {
   const { comic, page, reading, notice } = props;
   const era = getEra(comic.era);
   const busy = comic.status === "generating";
+  // Who drew what is showing: the page's own model once drawn, else the comic's.
+  const by = madeBy(page?.artist ?? comic.artist);
+  const fellBack = page?.fallback ? madeBy(page.fallback.from) : null;
 
   return (
     <footer
@@ -87,6 +91,12 @@ export function SheetControls({ ref, ...props }: Props) {
         ) : (
           <p className={`${quiet} mt-0.5 truncate text-mute`}>
             {era.name} · No. {comic.issue ?? 1} · {pageLabel(comic, page)}
+            {by && <ModelTag label={by.label} />}
+          </p>
+        )}
+        {fellBack && by && fellBack.label !== by.label && (
+          <p className="mt-0.5 text-[12px] leading-snug text-mute" title={page?.fallback?.reason}>
+            {fellBack.label} couldn&apos;t draw this page, so {by.label} did.
           </p>
         )}
       </div>
@@ -204,5 +214,14 @@ export function SheetControls({ ref, ...props }: Props) {
         ))}
       </nav>
     </footer>
+  );
+}
+
+/** A small, quiet tag saying which house drew this. */
+export function ModelTag({ label }: { label: string }) {
+  return (
+    <span className="ml-1.5 inline-flex h-4 items-center rounded-full px-1.5 align-[1px] text-[9px] tracking-[0.12em] text-mute ring-1 ring-line" title={`Drawn by ${label}`}>
+      {label}
+    </span>
   );
 }

@@ -138,6 +138,24 @@ function asInput(parts: Part[]) {
   return [{ type: "user_input" as const, content: parts }];
 }
 
+/** Told what each call took, for counting what a comic cost (see ./costs.ts). */
+export type Meter = (model: string, usage: { inTokens?: number; outTokens?: number } | undefined) => void;
+
+/** The tokens an interaction took, thinking counted as output (it is billed as output). */
+export function interactionUsage(interaction: { usage?: { total_input_tokens?: number; total_output_tokens?: number; total_thought_tokens?: number } }) {
+  const u = interaction.usage;
+  if (!u) return undefined;
+  return { inTokens: u.total_input_tokens, outTokens: (u.total_output_tokens ?? 0) + (u.total_thought_tokens ?? 0) };
+}
+
+function note(meter: Meter | undefined, model: string, interaction: Parameters<typeof interactionUsage>[0]) {
+  try {
+    meter?.(model, interactionUsage(interaction));
+  } catch {
+    // Counting never holds anything up.
+  }
+}
+
 class RetryableError extends Error {
   name = "RetryableError";
 }
@@ -147,6 +165,7 @@ export async function generateJson<T>(options: {
   system: string;
   schema: Record<string, unknown>;
   deadline: number;
+  meter?: Meter;
 }): Promise<T> {
   let lastError: unknown;
   for (const [index, model] of MODELS.text.entries()) {
@@ -163,6 +182,7 @@ export async function generateJson<T>(options: {
           // Sources can be personal photos and videos; do not keep them server-side.
           store: false,
         });
+        note(options.meter, model, interaction);
         const raw = interaction.output_text;
         if (!raw) {
           throw new Error(`The script model returned nothing (status: ${interaction.status ?? "unknown"}).`);
@@ -212,6 +232,7 @@ export async function askJson(options: {
   schema: Record<string, unknown>;
   timeoutMs: number;
   search?: boolean;
+  meter?: Meter;
 }): Promise<Record<string, unknown>> {
   const until = Date.now() + options.timeoutMs;
   let lastError: unknown = new TimeoutError("No time to ask.");
@@ -236,6 +257,7 @@ export async function askJson(options: {
         ),
         left,
       );
+      note(options.meter, model, interaction);
       const answer = looseJson(interaction.output_text);
       if (answer) return answer;
       lastError = new Error(`The model did not answer in JSON (status: ${interaction.status ?? "unknown"}).`);
@@ -253,7 +275,7 @@ export async function generateImage(options: {
   model: string;
   deadline: number;
   aspect?: string;
-}): Promise<{ data: Buffer; mime: string }> {
+}): Promise<{ data: Buffer; mime: string; usage?: { inTokens?: number; outTokens?: number } }> {
   const left = options.deadline - Date.now();
   if (left < 20_000) throw new TimeoutError("Ran out of time before drawing.");
   return withTimeout(
@@ -279,7 +301,7 @@ export async function generateImage(options: {
             : `The image model returned no image (status: ${interaction.status ?? "unknown"}).`,
         );
       }
-      return { data: Buffer.from(out.data, "base64"), mime: out.mime_type || "image/png" };
+      return { data: Buffer.from(out.data, "base64"), mime: out.mime_type || "image/png", usage: interactionUsage(interaction) };
     })(),
     left,
   );
@@ -321,7 +343,7 @@ export async function deleteFile(name: string): Promise<void> {
  * hold the editor up (see ./letters.ts): the lightest model first, no
  * automatic retries, and a hard limit on the whole call.
  */
-export async function seeJson(options: { parts: Part[]; system: string; schema: Record<string, unknown>; timeoutMs: number }): Promise<Record<string, unknown>> {
+export async function seeJson(options: { parts: Part[]; system: string; schema: Record<string, unknown>; timeoutMs: number; meter?: Meter }): Promise<Record<string, unknown>> {
   const until = Date.now() + options.timeoutMs;
   let lastError: unknown = new TimeoutError("No time to look.");
   for (const model of [...MODELS.text].reverse()) {
@@ -343,6 +365,7 @@ export async function seeJson(options: { parts: Part[]; system: string; schema: 
         ),
         left,
       );
+      note(options.meter, model, interaction);
       const answer = looseJson(interaction.output_text);
       if (answer) return answer;
       lastError = new Error(`The model did not answer in JSON (status: ${interaction.status ?? "unknown"}).`);

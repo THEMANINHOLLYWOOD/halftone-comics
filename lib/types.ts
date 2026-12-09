@@ -28,6 +28,11 @@ export interface ComicPage {
   /** Draw it next time with this artist instead of the comic's own. */
   drawWith?: string;
   /**
+   * The model asked for could not draw this sheet, so the other house's did:
+   * which one failed, and why, said on the page so nobody is misled.
+   */
+  fallback?: { from: string; reason: string };
+  /**
    * A change someone asked for, with marks on the page (fractions) pointing at it.
    * `fresh`: draw the page anew from its brief instead of revising the drawing.
    */
